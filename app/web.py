@@ -108,6 +108,8 @@ def current_user(request: Request):
 
 class _Unauthenticated:
     id = None
+    username = None
+    is_admin = False
 
 
 _UNAUTHENTICATED = _Unauthenticated()
@@ -132,8 +134,14 @@ def _ok(request: Request) -> bool:
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
+    from app import auth
     if not _ok(request):
-        return templates.TemplateResponse("login.html", {"request": request})
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "users_count": auth.count_users(),
+            "active_tab": "login",
+            "error": None,
+        })
     from app import presets as presets_mod
     user = current_user(request)
     return templates.TemplateResponse("index.html", {
@@ -141,42 +149,83 @@ def index(request: Request):
         "presets": presets_mod.list_presets(),
         "max_clips": config.MAX_CLIPS,
         "user": user,
+        "users_count": auth.count_users(),
     })
 
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_detail(request: Request, job_id: str):
+    from app import auth
     if not _ok(request):
-        return templates.TemplateResponse("login.html", {"request": request})
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "users_count": auth.count_users(),
+            "active_tab": "login",
+            "error": None,
+        })
     job = storage.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job tidak ditemukan")
-    from app import auth, presets as presets_mod
+    from app import presets as presets_mod
     user = current_user(request)
     auth.require_owner(getattr(user, "id", None), job.user_id)
     clips = storage.list_clips(job_id)
     active_template = presets_mod.active_template()
     return templates.TemplateResponse("job.html", {
-        "request": request, "job": job, "clips": clips, "user": user,
+        "request": request,
+        "job": job,
+        "clips": clips,
+        "user": user,
         "active_template": active_template,
+        "users_count": auth.count_users(),
     })
 
 
 @app.get("/history", response_class=HTMLResponse)
 def history_page(request: Request):
+    from app import auth
     if not _ok(request):
-        return templates.TemplateResponse("login.html", {"request": request})
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "users_count": auth.count_users(),
+            "active_tab": "login",
+            "error": None,
+        })
     sessions = storage.list_sessions_with_stats(limit=100)
     return templates.TemplateResponse("history.html", {
-        "request": request, "sessions": sessions, "user": current_user(request),
+        "request": request,
+        "sessions": sessions,
+        "user": current_user(request),
+        "users_count": auth.count_users(),
     })
 
 
 # ---- Auth routes ----
 
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    from app import auth
+    user = current_user(request)
+    if user is not None and user is not _UNAUTHENTICATED:
+        return RedirectResponse(url="/", status_code=303)
+    active_tab = request.query_params.get("tab", "login")
+    if active_tab not in ("login", "register"):
+        active_tab = "login"
+    users_count = auth.count_users()
+    if users_count == 0:
+        active_tab = "register"
+    return templates.TemplateResponse("login.html", {
+        "request": request,
+        "users_count": users_count,
+        "active_tab": active_tab,
+        "error": None,
+    })
+
+
 @app.post("/login")
 def login(request: Request, username: str = Form(""), password: str = Form(""), token: str = Form("")):
     from app import auth
+    users_count = auth.count_users()
     if token:
         resp = RedirectResponse(url="/", status_code=303)
         resp.set_cookie("app_token", token, httponly=True, samesite="lax")
@@ -184,24 +233,127 @@ def login(request: Request, username: str = Form(""), password: str = Form(""), 
     user = auth.authenticate(username, password)
     if user is None:
         return templates.TemplateResponse(
-            "login.html", {"request": request, "error": "Username/password salah"},
-            status_code=401)
+            "login.html", {
+                "request": request,
+                "error": "Username atau password salah",
+                "users_count": users_count,
+                "active_tab": "login",
+            },
+            status_code=401,
+        )
     session = auth.create_session(user.id, user_agent=request.headers.get("user-agent", ""))
     resp = RedirectResponse(url="/", status_code=303)
     resp.set_cookie("session", session, httponly=True, samesite="lax")
     return resp
 
 
+@app.post("/register")
+def register(
+    request: Request,
+    username: str = Form(""),
+    password: str = Form(""),
+    confirm_password: str = Form(""),
+):
+    from app import auth
+    from app.errors import ValidationError
+    users_count = auth.count_users()
+    username = (username or "").strip()
+    if not username:
+        return templates.TemplateResponse(
+            "login.html",
+            {
+                "request": request,
+                "error": "Username tidak boleh kosong",
+                "active_tab": "register",
+                "users_count": users_count,
+            },
+            status_code=400,
+        )
+    if len(username) > 64:
+        return templates.TemplateResponse(
+            "login.html",
+            {
+                "request": request,
+                "error": "Username maksimal 64 karakter",
+                "active_tab": "register",
+                "users_count": users_count,
+            },
+            status_code=400,
+        )
+    if len(password) < 6:
+        return templates.TemplateResponse(
+            "login.html",
+            {
+                "request": request,
+                "error": "Password minimal 6 karakter",
+                "active_tab": "register",
+                "users_count": users_count,
+            },
+            status_code=400,
+        )
+    if password != confirm_password:
+        return templates.TemplateResponse(
+            "login.html",
+            {
+                "request": request,
+                "error": "Konfirmasi password tidak cocok",
+                "active_tab": "register",
+                "users_count": users_count,
+            },
+            status_code=400,
+        )
+
+    is_first = (users_count == 0)
+    try:
+        user = auth.create_user(username, password, is_admin=is_first)
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            "login.html",
+            {
+                "request": request,
+                "error": str(exc),
+                "active_tab": "register",
+                "users_count": users_count,
+            },
+            status_code=400,
+        )
+
+    session = auth.create_session(user.id, user_agent=request.headers.get("user-agent", ""))
+    resp = RedirectResponse(url="/", status_code=303)
+    resp.set_cookie("session", session, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/logout")
 @app.post("/logout")
 def logout(request: Request):
     from app import auth
     token = request.cookies.get("session")
     if token:
         auth.revoke_session(token)
-    resp = RedirectResponse(url="/", status_code=303)
+    resp = RedirectResponse(url="/login", status_code=303)
     resp.delete_cookie("session")
     resp.delete_cookie("app_token")
     return resp
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    from app import auth
+    user = current_user(request)
+    users_count = auth.count_users()
+    if user is None:
+        return {"authenticated": False, "mode": "open", "username": None, "is_admin": False, "users_count": users_count}
+    if user is _UNAUTHENTICATED:
+        return {"authenticated": False, "mode": "locked", "username": None, "is_admin": False, "users_count": users_count}
+    return {
+        "authenticated": True,
+        "mode": "authenticated",
+        "username": user.username,
+        "is_admin": bool(user.is_admin),
+        "id": user.id,
+        "users_count": users_count,
+    }
 
 
 # ---- Job & Clip APIs ----

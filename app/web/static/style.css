@@ -190,6 +190,65 @@ a { color: inherit; }
   margin-left: 10px;
 }
 
+.nav-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: var(--pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  margin-left: 4px;
+}
+
+.user-chip svg {
+  color: var(--accent);
+}
+
+.admin-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  letter-spacing: 0.3px;
+}
+
+.nav-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--danger) !important;
+}
+
+.nav-logout:hover {
+  background: var(--danger-soft) !important;
+}
+
+.nav-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent) !important;
+}
+
+.nav-login:hover {
+  background: var(--accent-soft) !important;
+}
+
 /* ---------- Layout ---------- */
 main {
   width: 100%;

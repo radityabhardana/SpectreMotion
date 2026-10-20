@@ -18,6 +18,23 @@
     <nav class="nav-links">
       <a href="/" class="nav-link">Generator</a>
       <a href="/history" class="nav-link active">Riwayat</a>
+      <span class="nav-divider"></span>
+      {% if user and user.username %}
+        <span class="user-chip" title="Akun: {{ user.username }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span>{{ user.username }}</span>
+          {% if user.is_admin %}<span class="admin-badge">Admin</span>{% endif %}
+        </span>
+        <a href="/logout" class="nav-link nav-logout" title="Keluar dari akun">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Keluar</span>
+        </a>
+      {% else %}
+        <a href="/login" class="nav-link nav-login">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span>Masuk / Daftar</span>
+        </a>
+      {% endif %}
     </nav>
   </header>
 
