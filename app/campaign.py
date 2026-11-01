@@ -131,10 +131,15 @@ def list_campaigns() -> list[dict]:
     return out
 
 
+def _safe_campaign_id(campaign_id: str) -> str:
+    """Slugify an id so it can never escape CAMPAIGNS_DIR (blocks ../ traversal)."""
+    return re.sub(r"[^a-z0-9_-]", "-", (campaign_id or "").strip().lower())
+
+
 def load_profile(campaign_id: str) -> Optional[CampaignProfile]:
     if not campaign_id or campaign_id in ("none", "bebas"):
         return None
-    path = CAMPAIGNS_DIR / f"{campaign_id}.json"
+    path = CAMPAIGNS_DIR / f"{_safe_campaign_id(campaign_id)}.json"
     if not path.is_file():
         return None
     raw = _load_raw(path)
@@ -154,7 +159,7 @@ def load_profile(campaign_id: str) -> Optional[CampaignProfile]:
 
 def save_profile(raw: dict) -> str:
     validate_profile(raw)
-    cid = re.sub(r"[^a-z0-9_-]", "-", str(raw.get("id", "")).strip().lower())
+    cid = _safe_campaign_id(str(raw.get("id", "")))
     cid = re.sub(r"-{2,}", "-", cid).strip("-_")
     if not cid:
         raise CampaignError("campaign id wajib diisi")

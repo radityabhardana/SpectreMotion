@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app import campaign as campaign_mod
+from app import cancel as cancel_mod
 from app import config, storage
 from app.adapters import registry
 from app.errors import PipelineError
@@ -196,7 +197,6 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
     channel = job.id
 
     def emit(stage: str, pct: float, message: str = "") -> None:
-        from app import cancel as cancel_mod
         token = cancel_mod.get_token(job.id)
         if token and token.cancelled():
             raise cancel_mod.JobCancelled(f"Job {job.id[:8]} dibatalkan pengguna")

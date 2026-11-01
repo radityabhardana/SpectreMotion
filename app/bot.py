@@ -595,7 +595,9 @@ def _start_upload(tg: Telegram, inc: Incoming) -> None:
     st.update("receive")
     st.start_heartbeat()   # tick during the (blocking) file download
     tmp = config.WORK_DIR / f"up_{int(time.time())}"
-    dest = tmp / (inc.file_name or "video.mp4")
+    # Strip any directory components from the Telegram-supplied name so a
+    # crafted file_name ("../../x") can't escape the temp dir.
+    dest = tmp / Path(inc.file_name or "video.mp4").name
     tg.send_chat_action(inc.chat_id, "upload_document")
     if not _download_telegram_file(tg, inc.file_id or "", dest):
         st.delete()

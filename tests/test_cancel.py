@@ -80,6 +80,36 @@ def test_run_without_token_normal():
     assert time.time() - start < 5
 
 
+def test_process_job_cancel_path_marks_canceled(tmp_path, monkeypatch):
+    """Regression: process_job referenced `cancel_mod` at function scope without
+    binding it, so cancelling a running job raised NameError instead of being
+    recorded as canceled."""
+    import app.pipeline as pipeline
+    from app import cancel, config, storage
+    from app.db import migrate
+
+    dbp = tmp_path / "cancel_pipeline.db"
+    monkeypatch.setattr(config, "DB_PATH", dbp)
+    monkeypatch.setattr(migrate.config, "DB_PATH", dbp)
+    monkeypatch.setattr(config, "WORK_DIR", tmp_path / "work")
+    for modname in ("queue_sqlite", "events_memory"):
+        m = __import__(f"app.adapters.{modname}", fromlist=["config"])
+        monkeypatch.setattr(m.config, "DB_PATH", dbp)
+
+    storage.init_db()
+    job = storage.create_job(source_type="url", source_url="https://youtu.be/cancelme")
+
+    token = cancel.new_token(job.id)
+    token.cancel()
+    try:
+        with pytest.raises(cancel.JobCancelled):
+            pipeline.process_job(job)
+    finally:
+        cancel.clear(job.id)
+
+    assert storage.get_job(job.id).status == storage.JOB_CANCELED
+
+
 def test_all_transcriber_adapters_accept_token():
     """Regression: every transcriber driver must accept a `token` kwarg.
 

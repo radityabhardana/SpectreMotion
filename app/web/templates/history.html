@@ -4,21 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Riwayat — SpectreMotion</title>
-  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="/static/style.css?v=studio3" />
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
   <header class="topbar">
     <a href="/" class="brand">
-      <div class="brand-mark">
+      <span class="brand-mark">
         <svg viewBox="0 0 24 24"><path d="M4 4.5l10 7.5-10 7.5V4.5zm8 0l10 7.5-10 7.5V4.5z"/></svg>
-      </div>
+      </span>
       <h1>SpectreMotion</h1>
     </a>
-    <nav class="nav-links">
+    <nav class="nav-links" aria-label="Navigasi utama">
       <a href="/" class="nav-link">Generator</a>
       <a href="/history" class="nav-link active">Riwayat</a>
-      <span class="nav-divider"></span>
+      <span class="nav-divider" aria-hidden="true"></span>
       {% if user and user.username %}
         <span class="user-chip" title="Akun: {{ user.username }}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
@@ -40,11 +42,12 @@
 
   <main>
     <div class="page-head reveal">
+      <span class="eyebrow">Studio Library</span>
       <h1 class="page-title">Riwayat sesi</h1>
       <p class="page-desc">Setiap video yang diproses tersimpan sebagai sesi. Pilih beberapa untuk dihapus.</p>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+    <div class="stats-grid">
       <div class="card stat-tile reveal" style="--reveal-delay:40ms">
         <div>
           <span class="stat-label">Total Sesi</span>
@@ -74,14 +77,13 @@
       </div>
     </div>
 
-    <section class="card reveal" style="--reveal-delay:200ms">
+    <section class="card history-card reveal" style="--reveal-delay:200ms">
       <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
         <div>
+          <span class="eyebrow">Sessions</span>
           <h2>Sesi tersimpan</h2>
         </div>
-        <div style="min-width: 220px;">
-          <input type="text" id="session-search" placeholder="Cari nama video..." oninput="filterSessions()" />
-        </div>
+        <input type="text" id="session-search" class="session-search" placeholder="Cari nama video..." oninput="filterSessions()" />
       </div>
 
       <div class="bulk-toolbar" id="bulk-toolbar" style="{% if not sessions %}display: none;{% endif %}">
@@ -133,9 +135,9 @@
         {% endfor %}
       </div>
 
-      <div id="no-history-msg" style="text-align: center; padding: 44px 20px; color: var(--text-3); display: {% if sessions %}none{% else %}block{% endif %};">
-        <h3 style="margin: 0 0 6px; color: var(--text); font-weight: 500;">Belum ada riwayat</h3>
-        <p style="margin: 0 0 16px; font-size: 13px;">Mulai dengan menempel link YouTube atau mengunggah file.</p>
+      <div class="empty-state" id="no-history-msg" style="display: {% if sessions %}none{% else %}block{% endif %};">
+        <h3>Belum ada riwayat</h3>
+        <p>Mulai dengan menempel link YouTube atau mengunggah file.</p>
         <a href="/" class="btn btn-sm">Video baru</a>
       </div>
     </section>

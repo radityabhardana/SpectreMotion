@@ -51,3 +51,12 @@ def test_save_and_load_profile(tmp_path, monkeypatch):
     loaded = campaign.load_profile("brand-x")
     assert loaded is not None
     assert loaded.banned_exact == ["x"]
+
+
+def test_load_profile_rejects_path_traversal(tmp_path, monkeypatch):
+    """A crafted campaign_id must not read *.json outside CAMPAIGNS_DIR."""
+    monkeypatch.setattr(campaign, "CAMPAIGNS_DIR", tmp_path / "campaigns")
+    outside = tmp_path / "secret.json"
+    outside.write_text(json.dumps({"id": "secret", "name": "leaked"}), encoding="utf-8")
+    # Without sanitization this would resolve to tmp_path/secret.json.
+    assert campaign.load_profile("../secret") is None

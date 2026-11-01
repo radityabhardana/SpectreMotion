@@ -4,21 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SpectreMotion — AI Shorts Generator</title>
-  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="/static/style.css?v=studio3" />
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
   <header class="topbar">
     <a href="/" class="brand">
-      <div class="brand-mark">
+      <span class="brand-mark">
         <svg viewBox="0 0 24 24"><path d="M4 4.5l10 7.5-10 7.5V4.5zm8 0l10 7.5-10 7.5V4.5z"/></svg>
-      </div>
+      </span>
       <h1>SpectreMotion</h1>
     </a>
-    <nav class="nav-links">
+    <nav class="nav-links" aria-label="Navigasi utama">
       <a href="/" class="nav-link active">Generator</a>
       <a href="/history" class="nav-link">Riwayat</a>
-      <span class="nav-divider"></span>
+      <span class="nav-divider" aria-hidden="true"></span>
       {% if user and user.username %}
         <span class="user-chip" title="Akun: {{ user.username }}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
@@ -39,29 +41,67 @@
   </header>
 
   <main>
-    <div class="hero-section">
-      <div class="hero-badge reveal">
-        <span class="badge-dot"></span>
-        <span>AI Viral Shorts Studio</span>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="hero-badge reveal">
+          <span class="badge-dot"></span>
+          <span>AI Viral Shorts Studio</span>
+        </div>
+        <h1 class="hero-title reveal" style="--reveal-delay:60ms">
+          Ubah video panjang jadi <em class="gradient-text">klip pendek viral</em>
+        </h1>
+        <p class="hero-subtitle reveal" style="--reveal-delay:120ms">
+          Transkripsi Whisper presisi, kurasi momen otomatis, face tracking, dan subtitle animasi dinamis. Siap publish ke TikTok, Reels, dan YouTube Shorts.
+        </p>
+        <div class="hero-meta reveal" style="--reveal-delay:180ms">
+          <span><b>Whisper</b> presisi</span>
+          <i aria-hidden="true"></i>
+          <span><b>9:16</b> otomatis</span>
+          <i aria-hidden="true"></i>
+          <span><b>{{ max_clips }}</b> klip / sesi</span>
+        </div>
       </div>
-      <h1 class="hero-title reveal" style="--reveal-delay:60ms">
-        Ubah Video Panjang Jadi <span class="gradient-text">Klip Pendek Viral</span>
-      </h1>
-      <p class="hero-subtitle reveal" style="--reveal-delay:120ms">
-        Transkripsi Whisper presisi, kurasi momen otomatis, face tracking, dan subtitle animasi dinamis. Siap publish ke TikTok, Reels, dan YouTube Shorts.
-      </p>
-    </div>
 
-    <div class="generator-card-wrap reveal" style="--reveal-delay:180ms">
-      <div class="generator-glow"></div>
-      <section class="card" style="z-index: 1;">
+      <aside class="hero-aside reveal" style="--reveal-delay:160ms" aria-label="Alur kerja">
+        <div class="hero-aside-head">
+          <span class="eyebrow">Alur kerja</span>
+          <span class="hero-aside-index">01 — 03</span>
+        </div>
+        <ol class="pipeline">
+          <li>
+            <span class="pipeline-num">01</span>
+            <div><strong>Tempel atau unggah</strong><span>YouTube, Drive, atau file MP4.</span></div>
+          </li>
+          <li>
+            <span class="pipeline-num">02</span>
+            <div><strong>Kurasi momen viral</strong><span>Skor retensi &amp; hook otomatis.</span></div>
+          </li>
+          <li>
+            <span class="pipeline-num">03</span>
+            <div><strong>Render 9:16</strong><span>Siap posting ke semua platform.</span></div>
+          </li>
+        </ol>
+      </aside>
+    </section>
+
+    <section class="generator-shell reveal" style="--reveal-delay:200ms">
+      <div class="generator-glow" aria-hidden="true"></div>
+      <div class="generator-head">
+        <div>
+          <span class="eyebrow generator-eyebrow">Mulai sesi baru</span>
+          <h2 class="generator-title">Siap memotong video?</h2>
+        </div>
+        <span class="generator-chip">OUTPUT 9:16 · MP4</span>
+      </div>
+
+      <section class="card generator-card">
         <form id="job-form" enctype="multipart/form-data">
-          <div class="tabs">
-            <button type="button" class="tab-btn active" id="tab-url" onclick="setTab('url')">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab-btn active" id="tab-url" onclick="setTab('url')" role="tab" aria-selected="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
               URL YouTube / Video
             </button>
-            <button type="button" class="tab-btn" id="tab-file" onclick="setTab('file')">
+            <button type="button" class="tab-btn" id="tab-file" onclick="setTab('file')" role="tab" aria-selected="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               Unggah File Lokal
             </button>
@@ -81,7 +121,7 @@
               />
               <button type="submit" class="btn" id="btn-submit">
                 <span>Proses Video</span>
-                <span style="font-size: 15px;">→</span>
+                <span aria-hidden="true" style="font-size: 15px;">→</span>
               </button>
             </div>
           </div>
@@ -98,7 +138,7 @@
             <div style="text-align: right; margin-top: 14px;">
               <button type="submit" class="btn" id="btn-submit-file">
                 <span>Proses Video</span>
-                <span style="font-size: 15px;">→</span>
+                <span aria-hidden="true" style="font-size: 15px;">→</span>
               </button>
             </div>
           </div>
@@ -110,34 +150,43 @@
           <div id="form-msg" style="margin-top: 12px; font-size: 13px; text-align: center; color: var(--text-2); min-height: 20px;"></div>
         </form>
       </section>
-    </div>
+    </section>
 
     <!-- Capabilities Bento Strip -->
-    <div class="bento-strip">
-      <div class="bento-card reveal" style="--reveal-delay:60ms">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>
+    <section class="bento-strip" aria-label="Kemampuan studio">
+      <article class="bento-card bento-card--lead reveal" style="--reveal-delay:60ms">
+        <div class="bento-top">
+          <div class="bento-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>
+          </div>
+          <span class="bento-index">01</span>
         </div>
         <h3 class="bento-title">Deteksi Hook AI</h3>
         <p class="bento-desc">Menganalisis alur naskah audio untuk menemukan momen 15–60 detik dengan retensi dan skor viralitas tertinggi.</p>
-      </div>
+      </article>
 
-      <div class="bento-card reveal" style="--reveal-delay:140ms">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2"/><path d="M20 7V5a1 1 0 0 0-1-1h-2"/><path d="M4 17v2a1 1 0 0 0 1 1h2"/><path d="M20 17v2a1 1 0 0 1-1 1h-2"/><circle cx="12" cy="12" r="3"/></svg>
+      <article class="bento-card reveal" style="--reveal-delay:140ms">
+        <div class="bento-top">
+          <div class="bento-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2"/><path d="M20 7V5a1 1 0 0 0-1-1h-2"/><path d="M4 17v2a1 1 0 0 0 1 1h2"/><path d="M20 17v2a1 1 0 0 1-1 1h-2"/><circle cx="12" cy="12" r="3"/></svg>
+          </div>
+          <span class="bento-index">02</span>
         </div>
         <h3 class="bento-title">Face Motion Tracking</h3>
         <p class="bento-desc">Kamera 9:16 otomatis mengikuti wajah pembicara secara halus dengan S-curve easing, mencegah pembicara terpotong layar.</p>
-      </div>
+      </article>
 
-      <div class="bento-card reveal" style="--reveal-delay:220ms">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+      <article class="bento-card reveal" style="--reveal-delay:220ms">
+        <div class="bento-top">
+          <div class="bento-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          </div>
+          <span class="bento-index">03</span>
         </div>
         <h3 class="bento-title">Subtitle 2short &amp; Drag</h3>
         <p class="bento-desc">Preset karaoke word-bounce, font Google Fonts real-time, dan geser posisi teks langsung di kanvas preview.</p>
-      </div>
-    </div>
+      </article>
+    </section>
   </main>
 
   <script>
@@ -148,6 +197,8 @@
       document.getElementById('url-pane').style.display = isFile ? 'none' : 'block';
       document.getElementById('tab-file').classList.toggle('active', isFile);
       document.getElementById('tab-url').classList.toggle('active', !isFile);
+      document.getElementById('tab-file').setAttribute('aria-selected', String(isFile));
+      document.getElementById('tab-url').setAttribute('aria-selected', String(!isFile));
       if (isFile) document.getElementById('url-input').removeAttribute('required');
       else document.getElementById('url-input').setAttribute('required', 'true');
     }
