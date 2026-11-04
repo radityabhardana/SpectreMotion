@@ -4,19 +4,19 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#070709" />
-  <title>SpectreMotion — AI Shorts Generator</title>
-  <link rel="stylesheet" href="/static/style.css?v=studio31" />
+  <title>SpectreMotion — AI Shorts Generator &amp; Workspace</title>
+  <link rel="stylesheet" href="/static/style.css?v=studio32" />
   <link rel="icon" href="data:," />
   <script>document.documentElement.classList.add('js');</script>
   <style>
     /* Cockpit Specific Layout */
-    .cockpit-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-subtle); }
+    .cockpit-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-subtle); margin-bottom: var(--sp-4); }
     .cockpit-title { font-size: var(--fs-h1); font-weight: 700; color: var(--text); margin: 0; line-height: 1.2; }
     .cockpit-indicator { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--pill); font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-2); }
     .cockpit-indicator .live-dot { background: var(--ok); }
 
     /* Smart Ingest Bar */
-    .ingest-card { padding: var(--sp-4); }
+    .ingest-card { padding: var(--sp-4); margin-bottom: var(--sp-4); }
     .ingest-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
     .mode-toggle { display: inline-flex; background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--pill); padding: 2px; gap: 2px; flex-shrink: 0; }
     .mode-btn { background: transparent; border: none; color: var(--text-3); font-family: var(--font-mono); font-size: var(--fs-mono-sm); font-weight: 600; padding: 6px 12px; border-radius: var(--pill); cursor: pointer; transition: all var(--motion-micro); }
@@ -44,20 +44,6 @@
     .queue-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
     .queue-name { font-size: var(--fs-body-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* Projects Grid */
-    .projects-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-2); }
-    .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-4); }
-    .project-card { display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-md); overflow: hidden; text-decoration: none; color: inherit; transition: transform var(--motion-structural), border-color var(--motion-micro); }
-    .project-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
-    .poster-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); overflow: hidden; display: flex; align-items: center; justify-content: center; }
-    .poster-box img { width: 100%; height: 100%; object-fit: cover; }
-    .poster-ph { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-3); font-family: var(--font-mono); font-size: 11px; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0, rgba(255,255,255,0.015) 10px, transparent 10px, transparent 20px); }
-    .poster-ph svg { width: 24px; height: 24px; opacity: 0.6; }
-    .project-badge { position: absolute; top: 8px; right: 8px; }
-    .project-info { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
-    .project-title { font-size: var(--fs-body); font-weight: 600; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .project-sub { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-3); }
-
     /* Empty State Checklist */
     .checklist-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); width: 100%; max-width: 860px; margin: var(--sp-4) auto 0; text-align: left; }
     @media (max-width: 768px) { .checklist-grid { grid-template-columns: 1fr; } }
@@ -68,6 +54,8 @@
     .step-desc { font-size: 12px; color: var(--text-2); margin: 0; line-height: 1.4; flex: 1; }
     .step-cta { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; }
     .check-step:hover .step-cta { color: var(--accent); }
+
+    .library-card { padding: var(--sp-4); margin-top: var(--sp-5); }
 
     @media (pointer: coarse) {
       .mode-btn, .cockpit-select, .browse-trigger, .check-step, .btn-sm { min-height: 40px; }
@@ -92,12 +80,8 @@
     </a>
     <nav class="nav-links" aria-label="Navigasi utama">
       <a href="/studio" class="nav-link active">
-        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></span>
-        <span>Generator</span>
-      </a>
-      <a href="/history" class="nav-link">
-        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></span>
-        <span>Riwayat</span>
+        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+        <span>Workspace</span>
       </a>
       <div id="sys-health" class="sys-health" role="status" aria-live="polite"></div>
       {% if not personal_mode() %}
@@ -128,7 +112,7 @@
     <header class="cockpit-head">
       <div>
         <span class="eyebrow">Workspace Cockpit</span>
-        <h1 class="cockpit-title">Generator Klip</h1>
+        <h1 class="cockpit-title">Workspace</h1>
       </div>
       <div class="cockpit-indicator">
         <span class="live-dot" aria-hidden="true"></span>
@@ -201,7 +185,7 @@
           <!-- Primary Submit Button -->
           <button type="submit" class="btn btn-primary" id="btn-submit" style="height: 42px; padding: 0 18px;">
             <span>Buat klip</span>
-            <span aria-hidden="true">→</span>
+            <span aria-hidden="true">&rarr;</span>
           </button>
 
           <!-- Sample URL Button -->
@@ -274,58 +258,232 @@
       </div>
     </section>
 
-    <!-- Recent Projects Grid -->
-    <section id="recent-projects-section" style="display: none;">
-      <div class="projects-head">
+    <!-- Riwayat Sesi (Project Library) Section -->
+    <section class="card library-card" id="library" aria-label="Riwayat sesi">
+      <div class="library-head">
         <div>
-          <span class="eyebrow">Pustaka Proyek</span>
-          <h2 style="font-size: 18px; font-weight: 700; margin: 0;">Proyek Terbaru</h2>
+          <span class="eyebrow">Pustaka Studio</span>
+          <h2 class="library-heading" id="library-heading">Riwayat sesi</h2>
+          <p class="library-desc">Koleksi proyek video, status klip siap render, dan arsip pemrosesan darkroom.</p>
         </div>
-        <a href="/history" class="btn btn-sm btn-ghost">
-          <span>Lihat semua</span>
-          <span aria-hidden="true">→</span>
-        </a>
-      </div>
-      <div class="projects-grid" id="projects-grid">
-        <!-- Rendered via JS (max 12 kartu) -->
-      </div>
-    </section>
 
-    <!-- Empty State (Checklist 3 Langkah) -->
-    <section id="cockpit-empty-state" class="card empty-state" style="display: none;">
-      <span class="pill pill-queued" style="margin-bottom: 8px;">Mulai Cepat</span>
-      <h3>Belum ada sesi video</h3>
-      <p>Ikuti 3 langkah mudah untuk menghasilkan klip vertikal pertama Anda:</p>
-      <div class="checklist-grid">
-        <div class="check-step" onclick="focusIngestInput()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusIngestInput()">
-          <span class="step-idx">01</span>
-          <h4 class="step-name">Tempel Link / File</h4>
-          <p class="step-desc">Masukkan link YouTube, Google Drive, atau seret file video MP4 ke bar di atas.</p>
-          <span class="step-cta">Mulai isi &rarr;</span>
+        <!-- Ringkasan chip ringkas 1 baris -->
+        <div class="library-summary-strip" role="status" aria-label="Ringkasan pustaka proyek">
+          <div class="summary-chip">
+            <span class="chip-label">Total Sesi</span>
+            <span class="chip-value mono" id="stat-total-sessions">{{ sessions|length }}</span>
+          </div>
+          <span class="chip-sep" aria-hidden="true">/</span>
+          <div class="summary-chip">
+            <span class="chip-label">Total Klip</span>
+            <span class="chip-value mono" id="stat-total-clips">{{ sessions | sum(attribute='total_clips') }}</span>
+          </div>
+          <span class="chip-sep" aria-hidden="true">/</span>
+          <div class="summary-chip">
+            <span class="chip-label">Klip Siap Render</span>
+            <span class="chip-value mono is-ready" id="stat-rendered-clips">{{ sessions | sum(attribute='rendered_clips') }}</span>
+          </div>
         </div>
-        <div class="check-step" onclick="focusPresetSelect()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusPresetSelect()">
-          <span class="step-idx">02</span>
-          <h4 class="step-name">Pilih Preset Gaya</h4>
-          <p class="step-desc">Tentukan format visual subtitle karaoke animasi dan gaya framing 9:16.</p>
-          <span class="step-cta">Pilih gaya &rarr;</span>
+      </div>
+
+      <!-- Cockpit controls: search + filter status -->
+      <div class="cockpit-controls" style="margin-top: var(--sp-4);">
+        <div class="search-box-wrap">
+          <label for="session-search" class="visually-hidden">Cari proyek atau video</label>
+          <span class="search-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </span>
+          <input type="text" id="session-search" class="session-search" placeholder="Cari nama video atau ID..." aria-label="Cari proyek berdasarkan nama video atau ID" oninput="filterSessions()" />
         </div>
-        <div class="check-step" onclick="focusSubmitBtn()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusSubmitBtn()">
-          <span class="step-idx">03</span>
-          <h4 class="step-name">Buat Klip &amp; Render</h4>
-          <p class="step-desc">Jalankan proses AI untuk memilah hook retensi tinggi dan memotong klip.</p>
-          <span class="step-cta">Jalankan proses &rarr;</span>
+
+        <div class="filter-chips" role="group" aria-label="Filter status proyek">
+          <button type="button" class="filter-chip active" data-filter="all" onclick="setStatusFilter('all')">
+            <span>Semua</span> <span class="filter-chip-count" id="chip-count-all">{{ sessions|length }}</span>
+          </button>
+          <button type="button" class="filter-chip" data-filter="processing" onclick="setStatusFilter('processing')">
+            <span class="status-dot is-processing" aria-hidden="true"></span>
+            <span>Proses</span> <span class="filter-chip-count" id="chip-count-processing">0</span>
+          </button>
+          <button type="button" class="filter-chip" data-filter="ready" onclick="setStatusFilter('ready')">
+            <span class="status-dot is-ready" aria-hidden="true"></span>
+            <span>Selesai</span> <span class="filter-chip-count" id="chip-count-ready">0</span>
+          </button>
+          <button type="button" class="filter-chip" data-filter="failed" onclick="setStatusFilter('failed')">
+            <span class="status-dot is-failed" aria-hidden="true"></span>
+            <span>Gagal</span> <span class="filter-chip-count" id="chip-count-failed">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bulk action toolbar -->
+      <div class="bulk-toolbar" id="bulk-toolbar" style="{% if not sessions %}display: none;{% endif %}">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <label class="select-all-label" for="check-all">
+            <input type="checkbox" id="check-all" class="custom-checkbox" onchange="toggleSelectAll(this)" />
+            <span>Pilih semua</span>
+          </label>
+          <span class="selected-count-badge" id="selected-count-badge" style="display: none;">0 dipilih</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-clear-selection" onclick="clearSelection()" style="display: none;">Batal</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-bulk-delete" onclick="deleteSelectedSessions()" style="display: none;">
+            Hapus (<span id="btn-count">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Project Library Grid -->
+      <div class="history-list project-library-grid" id="sessions-container">
+        {% for s in sessions %}
+        <article class="history-item project-card" id="session-card-{{ s.id }}" data-search="{{ (s.source_name or s.source_url or s.id[:8])|lower }}" data-status="{{ s.status }}" data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}">
+          <!-- Poster / Darkroom Placeholder -->
+          <div class="project-poster-wrap" onclick="toggleItemSelect('{{ s.id }}')">
+            {% if s.poster_url %}
+            <img src="{{ s.poster_url }}" alt="Poster {{ (s.source_name or s.source_url or s.id[:8])|e }}" class="project-poster-img" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+            {% endif %}
+            <div class="project-poster-placeholder" style="{% if s.poster_url %}display: none;{% else %}display: flex;{% endif %}">
+              <div class="darkroom-grid-overlay" aria-hidden="true"></div>
+              <div class="poster-slate-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="18" rx="2"/>
+                  <line x1="2" y1="9" x2="22" y2="9"/>
+                  <line x1="6" y1="3" x2="6" y2="9"/>
+                  <line x1="10" y1="3" x2="10" y2="9"/>
+                  <line x1="14" y1="3" x2="14" y2="9"/>
+                  <line x1="18" y1="3" x2="18" y2="9"/>
+                  <polygon points="10 13 15 16 10 19 10 13"/>
+                </svg>
+              </div>
+              <span class="poster-source-type mono">{{ s.source_type|upper if s.source_type else 'VIDEO' }}</span>
+            </div>
+
+            <!-- Checkbox overlay -->
+            <div class="project-check-wrap" onclick="event.stopPropagation()">
+              <label class="project-check-label" for="cb-{{ s.id }}">
+                <input type="checkbox" id="cb-{{ s.id }}" class="custom-checkbox session-checkbox" value="{{ s.id }}"
+                       data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}" onchange="onItemCheckChange(this)" />
+                <span class="visually-hidden">Pilih sesi {{ (s.source_name or s.source_url or s.id[:8])|e }}</span>
+              </label>
+            </div>
+
+            <!-- Status Pill badge -->
+            <div class="project-badge-wrap">
+              <span class="pill pill-{{ s.status }} status-pill-text">{{ {'queued':'Antre','running':'Proses','processing':'Proses','done':'Selesai','succeeded':'Selesai','completed':'Selesai','finished':'Selesai','failed':'Gagal','error':'Gagal','canceled':'Dibatalkan','cancelled':'Dibatalkan'}.get(s.status, s.status) }}</span>
+            </div>
+          </div>
+
+          <!-- Card Body -->
+          <div class="project-card-body" onclick="toggleItemSelect('{{ s.id }}')">
+            <div class="project-card-meta">
+              <code class="mono project-id" title="Job ID: {{ s.id }}">#{{ s.id[:8] }}</code>
+              <span class="meta-dot" aria-hidden="true">&bull;</span>
+              <span class="session-date mono-date" data-ts="{{ s.created_at }}">memuat...</span>
+            </div>
+
+            <h2 class="project-title" title="{{ s.source_name or s.source_url }}">
+              {{ s.source_name or s.source_url }}
+            </h2>
+
+            <div class="project-stats-meter">
+              <div class="project-clips-info">
+                <span class="clips-label">Klip siap render</span>
+                <span class="clips-ratio mono"><strong class="card-rendered-count">{{ s.rendered_clips }}</strong>/<span class="card-total-count">{{ s.total_clips }}</span></span>
+              </div>
+              <div class="project-meter-bar" role="progressbar" aria-valuenow="{{ s.rendered_clips }}" aria-valuemin="0" aria-valuemax="{{ s.total_clips }}">
+                <div class="project-meter-fill" style="width: {{ ((s.rendered_clips / s.total_clips * 100) | round(0) | int) if s.total_clips > 0 else 0 }}%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card Actions -->
+          <div class="project-card-actions" onclick="event.stopPropagation()">
+            <a href="/jobs/{{ s.id }}" class="btn btn-sm btn-cockpit-open">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
+                <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+              </svg>
+              <span>Buka</span>
+            </a>
+            <button type="button" class="btn btn-sm btn-card-delete" onclick="deleteSession('{{ s.id }}', '{{ (s.source_name or s.source_url or s.id[:8])|replace('\'', '\\\'')|e }}')" aria-label="Hapus sesi {{ (s.source_name or s.source_url or s.id[:8])|e }}" title="Hapus sesi">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
+                <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>
+              </svg>
+              <span>Hapus</span>
+            </button>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+
+      <!-- Empty State -->
+      <div class="empty-state" id="no-history-msg" style="display: {% if sessions %}none{% else %}flex{% endif %};">
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="36" height="36">
+            <rect x="2" y="3" width="20" height="18" rx="2"/>
+            <line x1="2" y1="9" x2="22" y2="9"/>
+            <line x1="6" y1="3" x2="6" y2="9"/>
+            <line x1="10" y1="3" x2="10" y2="9"/>
+            <line x1="14" y1="3" x2="14" y2="9"/>
+            <line x1="18" y1="3" x2="18" y2="9"/>
+            <polygon points="10 13 15 16 10 19 10 13"/>
+          </svg>
+        </div>
+        <h3>Belum ada riwayat</h3>
+        <p>Mulai dengan menempel link YouTube atau mengunggah file video di panel atas.</p>
+        <button type="button" class="btn btn-sm btn-secondary empty-state-cta" onclick="focusIngestInput()">Mulai buat klip</button>
+      </div>
+
+      <!-- Empty State (Checklist 3 Langkah) -->
+      <div id="cockpit-empty-state" class="empty-state" style="display: {% if sessions %}none{% else %}block{% endif %}; padding: var(--sp-2) 0 var(--sp-4);">
+        <div class="checklist-grid">
+          <div class="check-step" onclick="focusIngestInput()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusIngestInput()">
+            <span class="step-idx">01</span>
+            <h4 class="step-name">Tempel Link / File</h4>
+            <p class="step-desc">Masukkan link YouTube, Google Drive, atau seret file video MP4 ke bar di atas.</p>
+            <span class="step-cta">Mulai isi &rarr;</span>
+          </div>
+          <div class="check-step" onclick="focusPresetSelect()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusPresetSelect()">
+            <span class="step-idx">02</span>
+            <h4 class="step-name">Pilih Preset Gaya</h4>
+            <p class="step-desc">Tentukan format visual subtitle karaoke animasi dan gaya framing 9:16.</p>
+            <span class="step-cta">Pilih gaya &rarr;</span>
+          </div>
+          <div class="check-step" onclick="focusSubmitBtn()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusSubmitBtn()">
+            <span class="step-idx">03</span>
+            <h4 class="step-name">Buat Klip &amp; Render</h4>
+            <p class="step-desc">Jalankan proses AI untuk memilah hook retensi tinggi dan memotong klip.</p>
+            <span class="step-cta">Jalankan proses &rarr;</span>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+  <div class="toast-container" id="toasts" role="status" aria-live="polite"></div>
+
   <script>
+    // --- State & Variables ---
+    const FOCUS_LIBRARY = {{ focus_library|tojson if focus_library is defined else false }};
+    let currentStatusFilter = 'all';
+    let userToggledFastScan = false;
+    let syncTimer = null;
+    let hasAutoFocused = false;
+
+    const STATUS_LABELS = {
+      queued: 'Antre', running: 'Proses', processing: 'Proses',
+      done: 'Selesai', succeeded: 'Selesai', completed: 'Selesai', finished: 'Selesai',
+      failed: 'Gagal', error: 'Gagal',
+      canceled: 'Dibatalkan', cancelled: 'Dibatalkan'
+    };
+
+    function statusLabel(status) {
+      return STATUS_LABELS[status] || status || 'Antre';
+    }
+
     function isYouTubeUrl(val) {
       if (!val) return false;
       return /(?:youtube\.com|youtu\.be)/i.test(val);
     }
-
-    let userToggledFastScan = false;
 
     function onFastScanChange(cb) {
       userToggledFastScan = true;
@@ -372,7 +530,7 @@
       const modeFile = document.getElementById('mode-file');
       const urlInput = document.getElementById('url-input');
 
-      sourceType.value = mode;
+      if (sourceType) sourceType.value = mode;
 
       if (mode === 'url') {
         if (urlBox) urlBox.style.display = 'flex';
@@ -573,10 +731,6 @@
       }
     }
 
-    // Active Queue & Recent Projects Logic
-    let queuePollTimer = null;
-    let hasAutoFocused = false;
-
     function escapeHtml(str) {
       if (!str) return '';
       return String(str)
@@ -585,6 +739,59 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function escapeHtmlAttr(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function formatDateEl(el) {
+      const ts = parseFloat(el.getAttribute('data-ts'));
+      if (ts) {
+        const d = new Date(ts * 1000);
+        el.textContent = d.toLocaleDateString('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+    }
+
+    function formatAllDates() {
+      document.querySelectorAll('.session-date[data-ts]').forEach(formatDateEl);
+    }
+
+    function announceSr(message) {
+      const el = document.getElementById('sr-announcer');
+      if (el) {
+        el.textContent = '';
+        setTimeout(() => { el.textContent = message; }, 40);
+      }
+    }
+
+    function showToast(message, type = 'normal') {
+      const c = document.getElementById('toasts');
+      if (!c) return;
+      while (c.children.length >= 3) c.removeChild(c.firstElementChild);
+      const full = String(message == null ? '' : message);
+      const t = document.createElement('div');
+      t.className = 'toast ' + (type === 'success' ? 'toast-success' : type === 'danger' ? 'toast-danger' : '');
+      t.textContent = full.length > 160 ? full.slice(0, 157) + '...' : full;
+      if (full.length > 160) t.title = full;
+      c.appendChild(t);
+      setTimeout(() => {
+        t.style.opacity = '0';
+        t.style.transition = 'opacity .3s';
+        setTimeout(() => t.remove(), 300);
+      }, 4000);
     }
 
     function formatStageText(stage, status) {
@@ -601,18 +808,6 @@
         'canceled': 'Dibatalkan'
       };
       return map[stage.toLowerCase()] || stage;
-    }
-
-    function formatRelativeDate(ts) {
-      if (!ts) return '';
-      const now = Date.now() / 1000;
-      const diff = Math.max(0, now - parseFloat(ts));
-      if (diff < 60) return 'Baru saja';
-      if (diff < 3600) return Math.floor(diff / 60) + ' mnt lalu';
-      if (diff < 86400) return Math.floor(diff / 3600) + ' jam lalu';
-      if (diff < 604800) return Math.floor(diff / 86400) + ' hari lalu';
-      const d = new Date(parseFloat(ts) * 1000);
-      return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
     }
 
     function renderActiveQueue(activeJobs) {
@@ -661,92 +856,6 @@
       }
     }
 
-    function renderRecentProjects(jobs) {
-      const section = document.getElementById('recent-projects-section');
-      const emptyState = document.getElementById('cockpit-empty-state');
-      const grid = document.getElementById('projects-grid');
-
-      if (!jobs || jobs.length === 0) {
-        if (section) section.style.display = 'none';
-        if (emptyState) emptyState.style.display = 'block';
-        return;
-      }
-
-      if (emptyState) emptyState.style.display = 'none';
-      if (section) section.style.display = 'block';
-
-      const recentJobs = jobs.slice(0, 12);
-      if (grid) {
-        grid.innerHTML = recentJobs.map(j => {
-          const title = j.source_name || j.id.substring(0, 8);
-          const dateStr = formatRelativeDate(j.created_at);
-          const clipText = (j.clip_count > 0)
-            ? (j.rendered_count || 0) + '/' + j.clip_count + ' klip siap'
-            : '0 klip';
-
-          let statusLabel = 'Menunggu';
-          let statusClass = 'queued';
-          if (j.status === 'done') { statusLabel = 'Selesai'; statusClass = 'done'; }
-          else if (j.status === 'running') { statusLabel = 'Memproses'; statusClass = 'running'; }
-          else if (j.status === 'failed') { statusLabel = 'Gagal'; statusClass = 'failed'; }
-          else if (j.status === 'canceled') { statusLabel = 'Dibatalkan'; statusClass = 'canceled'; }
-
-          const posterHtml = j.poster_url
-            ? `<img src="${escapeHtml(j.poster_url)}" alt="" loading="lazy" />`
-            : `<div class="poster-ph">
-                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
-                 <span>9:16 Vertikal</span>
-               </div>`;
-
-          return `
-            <a href="/jobs/${escapeHtml(j.id)}" class="project-card" aria-label="Buka proyek ${escapeHtml(title)}">
-              <div class="poster-box">
-                ${posterHtml}
-                <span class="pill pill-${statusClass} project-badge">${statusLabel}</span>
-              </div>
-              <div class="project-info">
-                <h3 class="project-title" title="${escapeHtml(title)}">${escapeHtml(title)}</h3>
-                <div class="project-sub">
-                  <span>${escapeHtml(clipText)}</span>
-                  <span>${escapeHtml(dateStr)}</span>
-                </div>
-              </div>
-            </a>
-          `;
-        }).join('');
-      }
-    }
-
-    async function fetchJobs() {
-      if (queuePollTimer) {
-        clearTimeout(queuePollTimer);
-        queuePollTimer = null;
-      }
-
-      try {
-        const res = await fetch('/api/jobs');
-        if (!res.ok) return;
-        const jobs = await res.json();
-
-        const activeJobs = jobs.filter(j => j.status === 'queued' || j.status === 'running');
-        renderActiveQueue(activeJobs);
-        renderRecentProjects(jobs);
-
-        if (jobs.length === 0 && !hasAutoFocused) {
-          const urlInput = document.getElementById('url-input');
-          if (urlInput) urlInput.focus();
-          hasAutoFocused = true;
-        }
-
-        // Poll every 5s ONLY if there are active jobs
-        if (activeJobs.length > 0) {
-          queuePollTimer = setTimeout(fetchJobs, 5000);
-        }
-      } catch (err) {
-        // Silent error
-      }
-    }
-
     async function cancelJob(jobId, btnEl) {
       if (btnEl) btnEl.disabled = true;
       try {
@@ -755,12 +864,503 @@
           const data = await res.json().catch(() => ({}));
           throw new Error(data.detail || 'Gagal membatalkan job');
         }
-        fetchJobs();
+        syncWorkspaceData();
       } catch (err) {
-        alert(err.message || 'Gagal membatalkan');
+        showToast(err.message || 'Gagal membatalkan', 'danger');
         if (btnEl) btnEl.disabled = false;
       }
     }
+
+    // --- Bulk Selection & Toolbar ---
+    function getSelectedCheckboxes() {
+      return Array.from(document.querySelectorAll('.session-checkbox:checked'));
+    }
+
+    function updateToolbar() {
+      const selected = getSelectedCheckboxes();
+      const count = selected.length;
+      const allCheckboxes = Array.from(document.querySelectorAll('.session-checkbox'));
+      const masterCheck = document.getElementById('check-all');
+      const badge = document.getElementById('selected-count-badge');
+      const btnDelete = document.getElementById('btn-bulk-delete');
+      const btnClear = document.getElementById('btn-clear-selection');
+      const toolbar = document.getElementById('bulk-toolbar');
+      if (masterCheck) {
+        masterCheck.checked = (allCheckboxes.length > 0 && selected.length === allCheckboxes.length);
+        masterCheck.indeterminate = (selected.length > 0 && selected.length < allCheckboxes.length);
+      }
+      if (count > 0) {
+        if (toolbar) toolbar.classList.add('active');
+        if (badge) {
+          badge.style.display = 'inline-flex';
+          badge.textContent = count + ' sesi dipilih';
+        }
+        if (btnDelete) btnDelete.style.display = 'inline-flex';
+        if (btnClear) btnClear.style.display = 'inline-flex';
+        const btnCount = document.getElementById('btn-count');
+        if (btnCount) btnCount.textContent = count;
+      } else {
+        if (toolbar) toolbar.classList.remove('active');
+        if (badge) badge.style.display = 'none';
+        if (btnDelete) btnDelete.style.display = 'none';
+        if (btnClear) btnClear.style.display = 'none';
+      }
+    }
+
+    function onItemCheckChange(cb) {
+      const card = document.getElementById('session-card-' + cb.value);
+      if (card) card.classList.toggle('selected', cb.checked);
+      updateToolbar();
+    }
+
+    function toggleItemSelect(jobId) {
+      const card = document.getElementById('session-card-' + jobId);
+      if (!card) return;
+      const cb = card.querySelector('.session-checkbox');
+      if (cb) {
+        cb.checked = !cb.checked;
+        onItemCheckChange(cb);
+      }
+    }
+
+    function toggleSelectAll(masterCb) {
+      document.querySelectorAll('.session-checkbox').forEach(cb => {
+        const card = document.getElementById('session-card-' + cb.value);
+        if (card && card.style.display !== 'none') {
+          cb.checked = masterCb.checked;
+          card.classList.toggle('selected', masterCb.checked);
+        }
+      });
+      updateToolbar();
+    }
+
+    function clearSelection() {
+      document.querySelectorAll('.session-checkbox').forEach(cb => {
+        cb.checked = false;
+        const card = document.getElementById('session-card-' + cb.value);
+        if (card) card.classList.remove('selected');
+      });
+      const masterCheck = document.getElementById('check-all');
+      if (masterCheck) {
+        masterCheck.checked = false;
+        masterCheck.indeterminate = false;
+      }
+      updateToolbar();
+    }
+
+    // --- Search & Filters ---
+    function setStatusFilter(filter) {
+      currentStatusFilter = filter;
+      document.querySelectorAll('.filter-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-filter') === filter);
+      });
+      filterSessions();
+    }
+
+    function filterSessions() {
+      const searchEl = document.getElementById('session-search');
+      const q = (searchEl ? searchEl.value : '').toLowerCase().trim();
+      const items = document.querySelectorAll('.history-item');
+      let visibleCount = 0;
+
+      items.forEach(el => {
+        const text = (el.getAttribute('data-search') || '').toLowerCase();
+        const status = (el.getAttribute('data-status') || '').toLowerCase();
+
+        const matchesSearch = !q || text.includes(q);
+        let matchesStatus = true;
+
+        if (currentStatusFilter === 'processing') {
+          matchesStatus = ['running', 'processing', 'queued', 'pending', 'analyzing', 'transcribing', 'rendering'].includes(status);
+        } else if (currentStatusFilter === 'ready') {
+          matchesStatus = ['done', 'ready', 'completed', 'finished', 'succeeded'].includes(status);
+        } else if (currentStatusFilter === 'failed') {
+          matchesStatus = ['failed', 'error', 'canceled', 'cancelled'].includes(status);
+        }
+
+        if (matchesSearch && matchesStatus) {
+          el.style.display = '';
+          visibleCount++;
+        } else {
+          el.style.display = 'none';
+        }
+      });
+
+      const emptyMsg = document.getElementById('no-history-msg');
+      const checklist = document.getElementById('cockpit-empty-state');
+      if (emptyMsg) {
+        const ctaBtn = emptyMsg.querySelector('.empty-state-cta');
+        if (items.length > 0 && visibleCount === 0) {
+          emptyMsg.style.display = 'flex';
+          const h3 = emptyMsg.querySelector('h3');
+          const p = emptyMsg.querySelector('p');
+          if (h3) h3.textContent = 'Tidak ditemukan';
+          if (p) p.textContent = q ? ('Tidak ada sesi yang cocok dengan "' + q + '".') : 'Tidak ada sesi pada filter ini.';
+          if (ctaBtn) ctaBtn.style.display = 'none';
+          if (checklist) checklist.style.display = 'none';
+        } else if (items.length > 0) {
+          emptyMsg.style.display = 'none';
+          if (checklist) checklist.style.display = 'none';
+        } else {
+          emptyMsg.style.display = 'flex';
+          const h3 = emptyMsg.querySelector('h3');
+          const p = emptyMsg.querySelector('p');
+          if (h3) h3.textContent = 'Belum ada riwayat';
+          if (p) p.textContent = 'Mulai dengan menempel link YouTube atau mengunggah file video di panel atas.';
+          if (ctaBtn) ctaBtn.style.display = 'inline-flex';
+          if (checklist) checklist.style.display = 'block';
+        }
+      }
+
+      updateToolbar();
+    }
+
+    function updateFilterCounts() {
+      const items = document.querySelectorAll('.history-item');
+      let total = items.length;
+      let processing = 0;
+      let ready = 0;
+      let failed = 0;
+
+      items.forEach(el => {
+        const status = (el.getAttribute('data-status') || '').toLowerCase();
+        if (['running', 'processing', 'queued', 'pending', 'analyzing', 'transcribing', 'rendering'].includes(status)) {
+          processing++;
+        } else if (['done', 'ready', 'completed', 'finished', 'succeeded'].includes(status)) {
+          ready++;
+        } else if (['failed', 'error', 'canceled', 'cancelled'].includes(status)) {
+          failed++;
+        }
+      });
+
+      const cAll = document.getElementById('chip-count-all');
+      const cProc = document.getElementById('chip-count-processing');
+      const cReady = document.getElementById('chip-count-ready');
+      const cFail = document.getElementById('chip-count-failed');
+      if (cAll) cAll.textContent = total;
+      if (cProc) cProc.textContent = processing;
+      if (cReady) cReady.textContent = ready;
+      if (cFail) cFail.textContent = failed;
+    }
+
+    function refreshStats() {
+      const cards = Array.from(document.querySelectorAll('.history-item'));
+      const remaining = cards.length;
+      const statSessions = document.getElementById('stat-total-sessions');
+      const statClips = document.getElementById('stat-total-clips');
+      const statRendered = document.getElementById('stat-rendered-clips');
+
+      let totalClips = 0;
+      let totalRendered = 0;
+
+      cards.forEach(card => {
+        const rend = parseInt(card.querySelector('.card-rendered-count')?.textContent || '0', 10);
+        const tot = parseInt(card.querySelector('.card-total-count')?.textContent || '0', 10);
+        totalClips += isNaN(tot) ? 0 : tot;
+        totalRendered += isNaN(rend) ? 0 : rend;
+      });
+
+      if (statSessions && statSessions.textContent !== String(remaining)) statSessions.textContent = remaining;
+      if (statClips && statClips.textContent !== String(totalClips)) statClips.textContent = totalClips;
+      if (statRendered && statRendered.textContent !== String(totalRendered)) statRendered.textContent = totalRendered;
+
+      const toolbar = document.getElementById('bulk-toolbar');
+      const emptyMsg = document.getElementById('no-history-msg');
+      const checklist = document.getElementById('cockpit-empty-state');
+      if (remaining === 0) {
+        if (toolbar) toolbar.style.display = 'none';
+        if (emptyMsg) {
+          emptyMsg.style.display = 'flex';
+          const h3 = emptyMsg.querySelector('h3');
+          const p = emptyMsg.querySelector('p');
+          const ctaBtn = emptyMsg.querySelector('.empty-state-cta');
+          if (h3) h3.textContent = 'Belum ada riwayat';
+          if (p) p.textContent = 'Mulai dengan menempel link YouTube atau mengunggah file video di panel atas.';
+          if (ctaBtn) ctaBtn.style.display = 'inline-flex';
+        }
+        if (checklist) checklist.style.display = 'block';
+      }
+
+      updateFilterCounts();
+      updateToolbar();
+    }
+
+    // --- Deletion Handlers ---
+    async function deleteSession(jobId, title) {
+      const card = document.getElementById('session-card-' + jobId);
+      const sessionTitle = title || (card ? card.getAttribute('data-title') : jobId) || jobId;
+      if (!confirm('Hapus sesi "' + sessionTitle + '" permanen?\n\nFile klip, video sumber, dan transkrip akan dihapus.')) return;
+      if (card) { card.style.opacity = '0.5'; card.style.pointerEvents = 'none'; }
+      try {
+        const res = await fetch('/api/jobs/' + jobId + '/delete', { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          const msg = 'Sesi dihapus' + (data.freed_mb ? ' (' + data.freed_mb + ' MB)' : '');
+          showToast(msg, 'success');
+          announceSr(msg);
+          if (card) { card.remove(); refreshStats(); }
+        } else {
+          const errMsg = 'Gagal menghapus: ' + (data.error || 'kesalahan');
+          showToast(errMsg, 'danger');
+          announceSr(errMsg);
+          if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, 'danger');
+        announceSr('Error: ' + err.message);
+        if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+      }
+    }
+
+    async function deleteSelectedSessions() {
+      const selected = getSelectedCheckboxes();
+      if (selected.length === 0) return;
+      const count = selected.length;
+      const jobIds = selected.map(cb => cb.value);
+      if (!confirm('Hapus ' + count + ' sesi terpilih? Semua klip dan video sumber akan dihapus.')) return;
+      jobIds.forEach(id => {
+        const card = document.getElementById('session-card-' + id);
+        if (card) { card.style.opacity = '0.4'; card.style.pointerEvents = 'none'; }
+      });
+      const btnDelete = document.getElementById('btn-bulk-delete');
+      if (btnDelete) {
+        btnDelete.disabled = true;
+        btnDelete.innerHTML = '<span class="spinner-inline"></span> Menghapus';
+      }
+      try {
+        const res = await fetch('/api/jobs/batch-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ job_ids: jobIds })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          const msg = 'Menghapus ' + (data.deleted_jobs || count) + ' sesi' + (data.freed_mb ? ' (' + data.freed_mb + ' MB)' : '');
+          showToast(msg, 'success');
+          announceSr(msg);
+          jobIds.forEach(id => {
+            const card = document.getElementById('session-card-' + id);
+            if (card) card.remove();
+          });
+          clearSelection();
+          refreshStats();
+        } else {
+          const errMsg = 'Gagal menghapus: ' + (data.error || 'kesalahan');
+          showToast(errMsg, 'danger');
+          announceSr(errMsg);
+          jobIds.forEach(id => {
+            const card = document.getElementById('session-card-' + id);
+            if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+          });
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, 'danger');
+        announceSr('Error: ' + err.message);
+        jobIds.forEach(id => {
+          const card = document.getElementById('session-card-' + id);
+          if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+        });
+      } finally {
+        if (btnDelete) {
+          btnDelete.disabled = false;
+          btnDelete.innerHTML = 'Hapus (<span id=\x22' + 'btn-count\x22>0</span>)';
+        }
+      }
+    }
+
+    // --- Targeted DOM Patching & Creation ---
+    function patchJobCard(job) {
+      const card = document.getElementById('session-card-' + job.id);
+      if (!card) return false;
+
+      const oldStatus = card.getAttribute('data-status');
+      if (oldStatus !== job.status) {
+        card.setAttribute('data-status', job.status);
+        const pill = card.querySelector('.status-pill-text');
+        if (pill) {
+          pill.className = 'pill pill-' + job.status + ' status-pill-text';
+          pill.textContent = statusLabel(job.status);
+        }
+      }
+
+      const clipCount = typeof job.clip_count === 'number' ? job.clip_count : (job.total_clips || 0);
+      const renderedCount = typeof job.rendered_count === 'number' ? job.rendered_count : (job.rendered_clips || 0);
+
+      const renderedEl = card.querySelector('.card-rendered-count');
+      const totalEl = card.querySelector('.card-total-count');
+      if (renderedEl && renderedEl.textContent !== String(renderedCount)) {
+        renderedEl.textContent = renderedCount;
+      }
+      if (totalEl && totalEl.textContent !== String(clipCount)) {
+        totalEl.textContent = clipCount;
+      }
+
+      const meterFill = card.querySelector('.project-meter-fill');
+      if (meterFill && clipCount > 0) {
+        const pct = Math.round((renderedCount / clipCount) * 100);
+        meterFill.style.width = pct + '%';
+      }
+
+      if (job.poster_url) {
+        let img = card.querySelector('.project-poster-img');
+        const placeholder = card.querySelector('.project-poster-placeholder');
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'project-poster-img';
+          img.alt = 'Poster ' + (job.source_name || job.id);
+          img.loading = 'lazy';
+          img.onerror = () => { img.style.display = 'none'; if (placeholder) placeholder.style.display = 'flex'; };
+          const wrap = card.querySelector('.project-poster-wrap');
+          if (wrap) wrap.insertBefore(img, placeholder);
+        }
+        if (img.src !== job.poster_url) {
+          img.src = job.poster_url;
+          img.style.display = 'block';
+          if (placeholder) placeholder.style.display = 'none';
+        }
+      }
+
+      return true;
+    }
+
+    function createJobCard(job) {
+      const container = document.getElementById('sessions-container');
+      if (!container) return;
+
+      const card = document.createElement('article');
+      card.className = 'history-item project-card';
+      card.id = 'session-card-' + job.id;
+      const safeTitle = escapeHtmlAttr(job.source_name || job.id || '');
+      const searchKey = (job.source_name || job.id || '').toLowerCase();
+      card.setAttribute('data-search', searchKey);
+      card.setAttribute('data-status', job.status || 'queued');
+      card.setAttribute('data-title', safeTitle);
+
+      const clipCount = typeof job.clip_count === 'number' ? job.clip_count : (job.total_clips || 0);
+      const renderedCount = typeof job.rendered_count === 'number' ? job.rendered_count : (job.rendered_clips || 0);
+      const pct = clipCount > 0 ? Math.round((renderedCount / clipCount) * 100) : 0;
+      const shortId = (job.id || '').slice(0, 8);
+      const sourceType = (job.source_type || 'VIDEO').toUpperCase();
+
+      const posterMarkup = job.poster_url
+        ? '<img src="' + escapeHtmlAttr(job.poster_url) + '" alt="Poster ' + safeTitle + '" class="project-poster-img" loading="lazy" onerror="this.style.display=\'none\'; if(this.nextElementSibling) this.nextElementSibling.style.display=\'flex\';" />'
+        : '';
+      const placeholderDisplay = job.poster_url ? 'none' : 'flex';
+
+      card.innerHTML =
+        '<div class="project-poster-wrap" onclick="toggleItemSelect(\'' + job.id + '\')">' +
+          posterMarkup +
+          '<div class="project-poster-placeholder" style="display:' + placeholderDisplay + ';">' +
+            '<div class="darkroom-grid-overlay" aria-hidden="true"></div>' +
+            '<div class="poster-slate-icon" aria-hidden="true">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+                '<rect x="2" y="3" width="20" height="18" rx="2"/>' +
+                '<line x1="2" y1="9" x2="22" y2="9"/>' +
+                '<line x1="6" y1="3" x2="6" y2="9"/>' +
+                '<line x1="10" y1="3" x2="10" y2="9"/>' +
+                '<line x1="14" y1="3" x2="14" y2="9"/>' +
+                '<line x1="18" y1="3" x2="18" y2="9"/>' +
+                '<polygon points="10 13 15 16 10 19 10 13"/>' +
+              '</svg>' +
+            '</div>' +
+            '<span class="poster-source-type mono">' + sourceType + '</span>' +
+          '</div>' +
+          '<div class="project-check-wrap" onclick="event.stopPropagation()">' +
+            '<label class="project-check-label" for="cb-' + job.id + '">' +
+              '<input type="checkbox" id="cb-' + job.id + '" class="custom-checkbox session-checkbox" value="' + job.id + '" data-title="' + safeTitle + '" onchange="onItemCheckChange(this)" />' +
+              '<span class="visually-hidden">Pilih sesi ' + safeTitle + '</span>' +
+            '</label>' +
+          '</div>' +
+          '<div class="project-badge-wrap">' +
+            '<span class="pill pill-' + (job.status || 'queued') + ' status-pill-text">' + statusLabel(job.status) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="project-card-body" onclick="toggleItemSelect(\'' + job.id + '\')">' +
+          '<div class="project-card-meta">' +
+            '<code class="mono project-id" title="Job ID: ' + job.id + '">#' + shortId + '</code>' +
+            '<span class="meta-dot" aria-hidden="true">&bull;</span>' +
+            '<span class="session-date mono-date" data-ts="' + (job.created_at || '') + '">memuat...</span>' +
+          '</div>' +
+          '<h2 class="project-title" title="' + safeTitle + '">' + (job.source_name || job.id) + '</h2>' +
+          '<div class="project-stats-meter">' +
+            '<div class="project-clips-info">' +
+              '<span class="clips-label">Klip siap render</span>' +
+              '<span class="clips-ratio mono"><strong class="card-rendered-count">' + renderedCount + '</strong>/<span class="card-total-count">' + clipCount + '</span></span>' +
+            '</div>' +
+            '<div class="project-meter-bar" role="progressbar" aria-valuenow="' + renderedCount + '" aria-valuemin="0" aria-valuemax="' + clipCount + '">' +
+              '<div class="project-meter-fill" style="width:' + pct + '%;"></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="project-card-actions" onclick="event.stopPropagation()">' +
+          '<a href="/jobs/' + job.id + '" class="btn btn-sm btn-cockpit-open">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
+              '<path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>' +
+            '</svg>' +
+            '<span>Buka</span>' +
+          '</a>' +
+          '<button type="button" class="btn btn-sm btn-card-delete" onclick="deleteSession(\'' + job.id + '\', \'' + safeTitle + '\')" aria-label="Hapus sesi ' + safeTitle + '" title="Hapus sesi">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
+              '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>' +
+            '</svg>' +
+            '<span>Hapus</span>' +
+          '</button>' +
+        '</div>';
+
+      container.prepend(card);
+      const dateEl = card.querySelector('.session-date');
+      if (dateEl) formatDateEl(dateEl);
+    }
+
+    // --- Unified Sync & Polling ---
+    async function syncWorkspaceData() {
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+      }
+
+      try {
+        const res = await fetch('/api/jobs');
+        if (!res.ok) return;
+        const jobs = await res.json();
+        if (!Array.isArray(jobs)) return;
+
+        // 1. Update Active Queue Strip
+        const activeJobs = jobs.filter(j => j.status === 'queued' || j.status === 'running');
+        renderActiveQueue(activeJobs);
+
+        // 2. Patch or create job cards in library
+        let hasChanges = false;
+        jobs.forEach(job => {
+          const patched = patchJobCard(job);
+          if (patched) {
+            hasChanges = true;
+          } else {
+            createJobCard(job);
+            hasChanges = true;
+          }
+        });
+
+        if (hasChanges) {
+          refreshStats();
+        }
+
+        if (jobs.length === 0 && !hasAutoFocused) {
+          const urlInput = document.getElementById('url-input');
+          if (urlInput && !FOCUS_LIBRARY) urlInput.focus();
+          hasAutoFocused = true;
+        }
+
+        // Schedule next poll
+        const nextInterval = activeJobs.length > 0 ? 5000 : 8000;
+        syncTimer = setTimeout(syncWorkspaceData, nextInterval);
+      } catch (err) {
+        syncTimer = setTimeout(syncWorkspaceData, 10000);
+      }
+    }
+
+    const fetchJobs = syncWorkspaceData;
+    const syncWithApiJobs = syncWorkspaceData;
 
     async function loadPresetsAndCampaigns() {
       try {
@@ -809,12 +1409,6 @@
     function fileSelected(input) {
       onFileInputChange(input);
     }
-
-    // Initialize workspace
-    fetchJobs();
-    loadPresetsAndCampaigns();
-    updateFastScanState();
-    initSysHealth();
 
     function initSysHealth() {
       const el = document.getElementById('sys-health');
@@ -917,6 +1511,42 @@
       fetchHealth();
       schedulePoll();
     }
+
+    // --- Page Initialization ---
+    formatAllDates();
+    updateFilterCounts();
+    updateToolbar();
+    updateFastScanState();
+    loadPresetsAndCampaigns();
+    initSysHealth();
+    syncWorkspaceData();
+
+    // Behavior: focus_library smooth scroll & glow
+    if (FOCUS_LIBRARY) {
+      setTimeout(() => {
+        const libEl = document.getElementById('library');
+        if (libEl) {
+          libEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          libEl.classList.add('library-highlight');
+          const heading = document.getElementById('library-heading');
+          if (heading) heading.classList.add('heading-highlight');
+          setTimeout(() => {
+            libEl.classList.remove('library-highlight');
+            if (heading) heading.classList.remove('heading-highlight');
+          }, 2000);
+        }
+      }, 120);
+    }
+
+    window.addEventListener('focus', () => {
+      syncWorkspaceData();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        syncWorkspaceData();
+      }
+    });
   </script>
 </body>
 </html>

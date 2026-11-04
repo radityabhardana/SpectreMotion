@@ -217,8 +217,10 @@ def studio(request: Request):
         "request": request,
         "presets": presets_mod.list_presets(),
         "max_clips": config.MAX_CLIPS,
+        "sessions": storage.list_sessions_with_stats(limit=100, user_id=_user_id(request)),
         "user": user,
         "users_count": auth.count_users(),
+        "focus_library": False,
     })
 
 
@@ -261,11 +263,15 @@ def history_page(request: Request):
             "error": None,
         })
     sessions = storage.list_sessions_with_stats(limit=100, user_id=_user_id(request))
-    return templates.TemplateResponse("history.html", {
+    from app import presets as presets_mod
+    return templates.TemplateResponse("index.html", {
         "request": request,
+        "presets": presets_mod.list_presets(),
+        "max_clips": config.MAX_CLIPS,
         "sessions": sessions,
         "user": current_user(request),
         "users_count": auth.count_users(),
+        "focus_library": True,
     })
 
 
