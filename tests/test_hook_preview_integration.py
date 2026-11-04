@@ -26,7 +26,7 @@ def test_hook_studio_page_redirects_and_nav_cleaned():
     # 1. /hook-studio redirects to /
     res = client.get("/hook-studio", follow_redirects=False)
     assert res.status_code == 302
-    assert res.headers["location"] == "/"
+    assert res.headers["location"] == "/studio"
 
     # 2. Index and history navbars no longer link to /hook-studio
     res_index = client.get("/")

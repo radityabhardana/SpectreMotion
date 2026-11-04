@@ -28,6 +28,16 @@ JOB_DONE = "done"
 JOB_FAILED = "failed"
 JOB_CANCELED = "canceled"
 
+# The queue port writes "succeeded"/"leased" while the UI/storage speak
+# "done"/"running". Normalize at the API boundary so every JSON response uses
+# one vocabulary; the DB values are never rewritten.
+_STATUS_ALIASES = {"succeeded": "done", "leased": "running"}
+
+
+def normalize_status(status: str) -> str:
+    return _STATUS_ALIASES.get(status, status)
+
+
 _lock = threading.Lock()
 
 
@@ -71,6 +81,8 @@ class Clip:
     status: str = "candidate"
     rank: int = 0
     thumbnail_path: str = ""
+    style_overrides: Optional[dict[str, Any]] = None
+    words_override: Optional[list[dict[str, Any]]] = None
     created_at: float = field(default_factory=time.time)
 
     @property
@@ -119,7 +131,23 @@ def _job_from_row(row: sqlite3.Row) -> Job:
     )
 
 
+def _parse_json(value: Any, default: Any = None) -> Any:
+    """Best-effort JSON decode: corrupt/empty values fall back instead of crashing."""
+    if value is None or value == "":
+        return default
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _clip_from_row(row: sqlite3.Row) -> Clip:
+    style_overrides = _parse_json(
+        row["style_overrides_json"] if "style_overrides_json" in row.keys() else None
+    )
+    words_override = _parse_json(
+        row["words_override_json"] if "words_override_json" in row.keys() else None
+    )
     return Clip(
         id=row["id"],
         job_id=row["job_id"],
@@ -139,6 +167,8 @@ def _clip_from_row(row: sqlite3.Row) -> Clip:
         status=row["status"] if "status" in row.keys() else "candidate",
         rank=row["rank"] if "rank" in row.keys() else 0,
         thumbnail_path=row["thumbnail_path"] if "thumbnail_path" in row.keys() else "",
+        style_overrides=style_overrides if isinstance(style_overrides, dict) else None,
+        words_override=words_override if isinstance(words_override, list) else None,
         created_at=row["created_at"],
     )
 
@@ -192,11 +222,23 @@ def get_job(job_id: str) -> Optional[Job]:
     return _job_from_row(row) if row else None
 
 
-def list_jobs(limit: int = 100) -> list[Job]:
+def list_jobs(limit: int = 100, user_id: Optional[int] = None) -> list[Job]:
     with _connect() as conn:
-        rows = conn.execute(
-            "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)
-        ).fetchall()
+        if user_id is None:
+            rows = conn.execute(
+                "SELECT * FROM jobs WHERE source_type != 'clip_render' "
+                "ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        else:
+            # Unowned (legacy) rows stay visible to any authenticated user, same
+            # rule as require_owner; only another user's owned jobs are hidden.
+            rows = conn.execute(
+                "SELECT * FROM jobs WHERE source_type != 'clip_render' "
+                "AND (user_id=? OR user_id IS NULL) "
+                "ORDER BY created_at DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
     return [_job_from_row(r) for r in rows]
 
 
@@ -205,7 +247,7 @@ def update_job(job_id: str, **fields: Any) -> None:
         return
     allowed = {
         "status", "stage", "progress", "error", "message",
-        "campaign_id", "template_path", "source_path",
+        "campaign_id", "template_path", "source_path", "settings",
     }
     cols, vals = [], []
     for key, value in fields.items():
@@ -259,6 +301,27 @@ def delete_job(job_id: str) -> bool:
         return res.rowcount > 0
 
 
+def _purge_clip_caches(clip_id: str) -> int:
+    """Remove the disk caches keyed by clip id (preview + video thumb + face track)."""
+    removed = 0
+    paths = [config.DATA_DIR / "facetracks" / f"{clip_id}.json",
+             config.DATA_DIR / "thumbs" / f"{clip_id}.jpg",
+             config.DATA_DIR / "segments" / f"{clip_id}.mp4",
+             config.DATA_DIR / "segments" / f"{clip_id}.json"]
+    try:
+        paths += list((config.DATA_DIR / "previews").glob(f"{clip_id}*.mp4"))
+    except OSError:
+        pass
+    for p in paths:
+        try:
+            if p.is_file():
+                p.unlink(missing_ok=True)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def delete_job_and_assets(job_id: str) -> dict[str, Any]:
     """Permanently delete a job, all its rendered MP4 clips, source video, temp dirs, and DB records."""
     import shutil
@@ -281,6 +344,7 @@ def delete_job_and_assets(job_id: str) -> dict[str, Any]:
                     deleted_files += 1
                 except OSError:
                     pass
+        deleted_files += _purge_clip_caches(c.id)
 
     # Check for any remaining files with this job_id in output dir
     if config.OUTPUT_DIR.is_dir():
@@ -313,6 +377,15 @@ def delete_job_and_assets(job_id: str) -> dict[str, Any]:
                     deleted_files += 1
                 except OSError:
                     pass
+
+    # 2b. Delete the cached poster frame (data/posters/<job_id>.jpg)
+    poster = config.DATA_DIR / "posters" / f"{job_id}.jpg"
+    try:
+        if poster.is_file():
+            poster.unlink(missing_ok=True)
+            deleted_files += 1
+    except OSError:
+        pass
 
     # 3. Clean temporary work directories
     if config.WORK_DIR.is_dir():
@@ -377,6 +450,7 @@ def delete_clip_and_assets(clip_id: str) -> dict:
                 deleted_files += 1
             except OSError:
                 pass
+    deleted_files += _purge_clip_caches(clip_id)
     with _lock, _connect() as conn:
         conn.execute("DELETE FROM clips WHERE id=?", (clip_id,))
         conn.commit()
@@ -422,30 +496,36 @@ def purge_dead_sessions() -> int:
     return count
 
 
-def list_sessions_with_stats(limit: int = 100) -> list[dict]:
+def list_sessions_with_stats(limit: int = 100, user_id: Optional[int] = None) -> list[dict]:
     """List original video sessions with total clips and rendered clips counts.
-    Canceled and failed sessions are permanently purged and never included.
+
+    Failed/canceled sessions are NOT purged here — deletion is explicit via
+    `purge_dead_sessions()` (POST /api/jobs/purge-failed). When `user_id` is
+    given, only that user's sessions (plus unowned legacy rows) are returned.
     """
-    purge_dead_sessions()
+    sql = (
+        """SELECT j.*,
+                  COUNT(c.id) as total_clips,
+                  SUM(CASE WHEN c.rendered = 1 THEN 1 ELSE 0 END) as rendered_clips
+           FROM jobs j
+           LEFT JOIN clips c ON c.job_id = j.id
+           WHERE j.source_type != 'clip_render'
+             AND j.status NOT IN ('canceled', 'failed')"""
+    )
+    params: list = []
+    if user_id is not None:
+        sql += " AND (j.user_id = ? OR j.user_id IS NULL)"
+        params.append(user_id)
+    sql += " GROUP BY j.id ORDER BY j.created_at DESC LIMIT ?"
+    params.append(limit)
     with _connect() as conn:
-        rows = conn.execute(
-            """SELECT j.*,
-                      COUNT(c.id) as total_clips,
-                      SUM(CASE WHEN c.rendered = 1 THEN 1 ELSE 0 END) as rendered_clips
-               FROM jobs j
-               LEFT JOIN clips c ON c.job_id = j.id
-               WHERE j.source_type != 'clip_render'
-                 AND j.status NOT IN ('canceled', 'failed')
-               GROUP BY j.id
-               ORDER BY j.created_at DESC LIMIT ?""",
-            (limit,)
-        ).fetchall()
+        rows = conn.execute(sql, params).fetchall()
         return [
             {
                 "id": r["id"],
                 "created_at": r["created_at"],
                 "updated_at": r["updated_at"],
-                "status": r["status"],
+                "status": normalize_status(r["status"]),
                 "stage": r["stage"],
                 "progress": r["progress"],
                 "source_type": r["source_type"],
@@ -461,19 +541,24 @@ def list_sessions_with_stats(limit: int = 100) -> list[dict]:
 
 # ---- Clips ----
 
+def _dump_json(value: Any) -> Optional[str]:
+    return None if value is None else json.dumps(value, ensure_ascii=False)
+
+
 def add_clip(job_id: str, clip: Clip) -> None:
     with _lock, _connect() as conn:
         conn.execute(
             """INSERT INTO clips
                (id, job_id, idx, created_at, start_s, end_s, viral_score, hook,
                 topic, caption, reason, risk_flags, verdict, verdict_msg,
-                output_path, rendered)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                output_path, rendered, style_overrides_json, words_override_json)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 clip.id, job_id, clip.idx, clip.created_at, clip.start_s, clip.end_s,
                 clip.viral_score, clip.hook, clip.topic, clip.caption, clip.reason,
                 json.dumps(clip.risk_flags), clip.verdict, clip.verdict_msg,
                 clip.output_path, 1 if clip.rendered else 0,
+                _dump_json(clip.style_overrides), _dump_json(clip.words_override),
             ),
         )
         conn.commit()
@@ -487,14 +572,15 @@ def replace_clips(job_id: str, clips: Iterable[Clip]) -> None:
                 """INSERT INTO clips
                    (id, job_id, idx, created_at, start_s, end_s, viral_score, hook,
                     topic, caption, reason, risk_flags, verdict, verdict_msg,
-                    output_path, rendered)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    output_path, rendered, style_overrides_json, words_override_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     clip.id, job_id, clip.idx, clip.created_at, clip.start_s,
                     clip.end_s, clip.viral_score, clip.hook, clip.topic,
                     clip.caption, clip.reason, json.dumps(clip.risk_flags),
                     clip.verdict, clip.verdict_msg, clip.output_path,
                     1 if clip.rendered else 0,
+                    _dump_json(clip.style_overrides), _dump_json(clip.words_override),
                 ),
             )
         conn.commit()
@@ -521,6 +607,7 @@ def update_clip(clip_id: str, **fields: Any) -> None:
         "hook", "topic", "caption", "verdict", "verdict_msg",
         "output_path", "rendered", "risk_flags", "viral_score",
         "status", "rank", "thumbnail_path",
+        "start_s", "end_s", "style_overrides", "words_override",
     }
     cols, vals = [], []
     for key, value in fields.items():
@@ -528,8 +615,12 @@ def update_clip(clip_id: str, **fields: Any) -> None:
             continue
         if key == "risk_flags":
             value = json.dumps(value)
-        if key == "rendered":
+        elif key in ("style_overrides", "words_override"):
+            key, value = f"{key}_json", _dump_json(value)
+        elif key == "rendered":
             value = 1 if value else 0
+        elif key == "output_path" and value is None:
+            value = ""  # NOT NULL column; invalidation clears via empty string
         cols.append(f"{key}=?")
         vals.append(value)
     if not cols:

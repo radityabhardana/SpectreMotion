@@ -290,7 +290,7 @@ def test_facetrack_endpoint_and_preset_default():
     assert "keyframes" in data
 
 
-def test_dead_sessions_purged_and_excluded_from_history():
+def test_failed_sessions_not_auto_purged_but_excluded_from_history():
     storage.init_db()
 
     # 1. Create a successful session
@@ -305,23 +305,18 @@ def test_dead_sessions_purged_and_excluded_from_history():
     job_canceled = storage.create_job(source_type="url", source_name="Canceled Video", source_url="https://youtu.be/canceled")
     storage.update_job(job_canceled.id, status=storage.JOB_CANCELED, stage="canceled")
 
-    # Listing sessions should purge failed & canceled and only return the valid one
+    # Opening /history MUST NOT permanently delete anything.
+    resp_html = client.get("/history")
+    assert resp_html.status_code == 200
+    assert storage.get_job(job_failed.id) is not None
+    assert storage.get_job(job_canceled.id) is not None
+
+    # Failed/canceled are still excluded from the listing itself.
     sessions = storage.list_sessions_with_stats()
     session_ids = [s["id"] for s in sessions]
     assert job_ok.id in session_ids
     assert job_failed.id not in session_ids
     assert job_canceled.id not in session_ids
-
-    # Dead jobs should be completely deleted from the database
-    assert storage.get_job(job_failed.id) is None
-    assert storage.get_job(job_canceled.id) is None
-
-    # HTML page and JSON endpoint must not contain failed or canceled sessions
-    resp_html = client.get("/history")
-    assert resp_html.status_code == 200
-    assert "Failed Video" not in resp_html.text
-    assert "Canceled Video" not in resp_html.text
-    assert "Valid Video" in resp_html.text
 
     resp_json = client.get("/api/history")
     assert resp_json.status_code == 200
@@ -329,6 +324,13 @@ def test_dead_sessions_purged_and_excluded_from_history():
     assert job_ok.id in json_ids
     assert job_failed.id not in json_ids
     assert job_canceled.id not in json_ids
+
+    # Explicit purge is the only thing that removes them.
+    resp_purge = client.post("/api/jobs/purge-failed")
+    assert resp_purge.status_code == 200
+    assert resp_purge.json()["purged"] >= 2
+    assert storage.get_job(job_failed.id) is None
+    assert storage.get_job(job_canceled.id) is None
 
 
 

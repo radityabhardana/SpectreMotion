@@ -14,17 +14,26 @@ import json
 import logging
 import os
 import shutil
+import subprocess
+import tempfile
 import threading
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
 
 from app import campaign as campaign_mod
-from app import config, hookstudio, storage
+from app import clipsource, config, hookstudio, storage
 from app.adapters import registry
 from app.db import migrate
 from app.errors import SpectreError
@@ -38,7 +47,17 @@ WEB_DIR = BASE_DIR / "web"
 TEMPLATES_DIR = WEB_DIR / "templates"
 STATIC_DIR = WEB_DIR / "static"
 
-app = FastAPI(title="SpectreMotion", version="0.2.0")
+# Interactive docs/OpenAPI schema are a dev-only convenience: disabled in
+# production unless SPECTRE_DEV=1 (read at import, which is when FastAPI binds them).
+_DEV = os.getenv("SPECTRE_DEV", "").strip().lower() in {"1", "true", "yes", "on"}
+
+app = FastAPI(
+    title="SpectreMotion",
+    version="0.2.0",
+    docs_url="/docs" if _DEV else None,
+    redoc_url="/redoc" if _DEV else None,
+    openapi_url="/openapi.json" if _DEV else None,
+)
 
 # Ensure template and static directories exist before mounting
 TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
@@ -46,6 +65,9 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+# Templates hide the sidebar account block (user chip / Admin badge / Keluar) in
+# the single-user personal mode. Callable so it reflects the env at render time.
+templates.env.globals["personal_mode"] = config.personal_mode
 app.include_router(hookstudio.router)
 
 _worker_thread: Optional[threading.Thread] = None
@@ -71,7 +93,6 @@ def _startup() -> None:
     config.ensure_dirs()
     migrate.ensure_schema()
     storage.init_db()
-    storage.purge_dead_sessions()
     from app import auth
     auth.bootstrap_admin_from_token()
     if not config.APP_TOKEN and auth.count_users() == 0:
@@ -94,6 +115,8 @@ def _legacy_token_ok(request: Request) -> bool:
 
 def current_user(request: Request):
     from app import auth
+    if config.personal_mode():
+        return user_placeholder()
     session_token = request.cookies.get("session") or request.headers.get("X-Session", "")
     if session_token:
         user = auth.resolve_session(session_token)
@@ -117,7 +140,9 @@ _UNAUTHENTICATED = _Unauthenticated()
 
 def user_placeholder():
     from app import auth
-    return auth.User(id=1, username="admin", is_admin=True)
+    # id=None so personal/legacy-token requests keep the unowned-resource
+    # behaviour (no per-user create_job rate limit, sees every session).
+    return auth.User(id=None, username="admin", is_admin=True)
 
 
 def require_auth(request: Request) -> None:
@@ -130,10 +155,53 @@ def _ok(request: Request) -> bool:
     return current_user(request) is not _UNAUTHENTICATED
 
 
+def _user_id(request: Request) -> Optional[int]:
+    """Current user id, or None in personal/open/legacy-unowned mode."""
+    return getattr(current_user(request), "id", None)
+
+
+def _check_job_owner(request: Request, job) -> None:
+    """404 if a non-owner tries to touch someone else's job (personal mode: no-op)."""
+    from app import auth
+    auth.require_owner(_user_id(request), getattr(job, "user_id", None))
+
+
+def _check_clip_owner(request: Request, clip) -> None:
+    """Resolve the owning job and enforce ownership for a clip."""
+    job = storage.get_job(clip.job_id)
+    if job is not None:
+        _check_job_owner(request, job)
+
+
+# In-process brute-force guard for the public auth endpoints. ponytail: per-process
+# only — swap for a shared store (or the rate_limits table) if running multiple workers.
+_AUTH_HITS: dict[str, list[float]] = {}
+_AUTH_HITS_LOCK = threading.Lock()
+
+
+def _auth_rate_limit(request: Request, action: str, *, limit: int, window_s: int) -> None:
+    key = f"{action}:{request.client.host if request.client else 'unknown'}"
+    now = time.time()
+    with _AUTH_HITS_LOCK:
+        hits = [t for t in _AUTH_HITS.get(key, []) if t > now - window_s]
+        if len(hits) >= limit:
+            _AUTH_HITS[key] = hits
+            raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi sebentar lagi.")
+        hits.append(now)
+        _AUTH_HITS[key] = hits
+
+
 # ---- Pages ----
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
+def landing(request: Request):
+    if config.personal_mode():
+        return RedirectResponse(url="/studio", status_code=303)
+    return templates.TemplateResponse("landing.html", {"request": request})
+
+
+@app.get("/studio", response_class=HTMLResponse)
+def studio(request: Request):
     from app import auth
     if not _ok(request):
         return templates.TemplateResponse("login.html", {
@@ -191,7 +259,7 @@ def history_page(request: Request):
             "active_tab": "login",
             "error": None,
         })
-    sessions = storage.list_sessions_with_stats(limit=100)
+    sessions = storage.list_sessions_with_stats(limit=100, user_id=_user_id(request))
     return templates.TemplateResponse("history.html", {
         "request": request,
         "sessions": sessions,
@@ -207,7 +275,7 @@ def login_page(request: Request):
     from app import auth
     user = current_user(request)
     if user is not None and user is not _UNAUTHENTICATED:
-        return RedirectResponse(url="/", status_code=303)
+        return RedirectResponse(url="/studio", status_code=303)
     active_tab = request.query_params.get("tab", "login")
     if active_tab not in ("login", "register"):
         active_tab = "login"
@@ -225,9 +293,10 @@ def login_page(request: Request):
 @app.post("/login")
 def login(request: Request, username: str = Form(""), password: str = Form(""), token: str = Form("")):
     from app import auth
+    _auth_rate_limit(request, "login", limit=20, window_s=300)
     users_count = auth.count_users()
     if token:
-        resp = RedirectResponse(url="/", status_code=303)
+        resp = RedirectResponse(url="/studio", status_code=303)
         resp.set_cookie("app_token", token, httponly=True, samesite="lax")
         return resp
     user = auth.authenticate(username, password)
@@ -242,7 +311,7 @@ def login(request: Request, username: str = Form(""), password: str = Form(""), 
             status_code=401,
         )
     session = auth.create_session(user.id, user_agent=request.headers.get("user-agent", ""))
-    resp = RedirectResponse(url="/", status_code=303)
+    resp = RedirectResponse(url="/studio", status_code=303)
     resp.set_cookie("session", session, httponly=True, samesite="lax")
     return resp
 
@@ -256,8 +325,17 @@ def register(
 ):
     from app import auth
     from app.errors import ValidationError
+    _auth_rate_limit(request, "register", limit=30, window_s=3600)
     users_count = auth.count_users()
     username = (username or "").strip()
+
+    # Public self-registration is closed once an admin exists — reopen with
+    # SPECTRE_ALLOW_REGISTER=1 or have a logged-in admin create the account.
+    if users_count >= 1 and not config.allow_open_register():
+        caller = current_user(request)
+        caller_is_admin = bool(getattr(caller, "is_admin", False)) and getattr(caller, "id", None) is not None
+        if not caller_is_admin:
+            raise HTTPException(403, "Pendaftaran publik ditutup. Hubungi admin.")
     if not username:
         return templates.TemplateResponse(
             "login.html",
@@ -319,7 +397,7 @@ def register(
         )
 
     session = auth.create_session(user.id, user_agent=request.headers.get("user-agent", ""))
-    resp = RedirectResponse(url="/", status_code=303)
+    resp = RedirectResponse(url="/studio", status_code=303)
     resp.set_cookie("session", session, httponly=True, samesite="lax")
     return resp
 
@@ -423,39 +501,82 @@ async def create_job(
 
 
 @app.get("/api/jobs")
-def api_list_jobs(_: None = Depends(require_auth)):
-    return [
-        {
-            "id": j.id, "status": j.status, "stage": j.stage,
-            "progress": j.progress, "source_name": j.source_name or j.source_url,
-            "campaign_id": j.campaign_id, "created_at": j.created_at,
-        }
-        for j in storage.list_jobs(limit=100)
-    ]
+def api_list_jobs(request: Request, _: None = Depends(require_auth)):
+    return [_job_summary(j) for j in storage.list_jobs(limit=100, user_id=_user_id(request))]
+
+
+def _poster_source(job) -> Optional[Path]:
+    """Frame source for the poster: the job's video, else the first rendered clip."""
+    if job.source_path and Path(job.source_path).is_file():
+        return Path(job.source_path)
+    for c in storage.list_clips(job.id):
+        if c.output_path and Path(c.output_path).is_file():
+            return Path(c.output_path)
+    return None
+
+
+def _poster_url(job, clips) -> Optional[str]:
+    if (job.source_path and Path(job.source_path).is_file()) or any(
+        c.output_path and Path(c.output_path).is_file() for c in clips
+    ):
+        return f"/api/jobs/{job.id}/poster"
+    return None
+
+
+def _job_summary(j) -> dict:
+    """Additive job card for the Workspace: clip counts + first rendered clip."""
+    clips = storage.list_clips(j.id)
+    rendered = [c for c in clips if c.output_path and Path(c.output_path).is_file()]
+    first = rendered[0] if rendered else (clips[0] if clips else None)
+    return {
+        "id": j.id,
+        "status": storage.normalize_status(j.status),
+        "stage": j.stage,
+        "progress": j.progress,
+        "source_type": j.source_type,
+        "source_name": j.source_name or j.source_url,
+        "campaign_id": j.campaign_id,
+        "ingest_mode": (j.settings or {}).get("ingest_mode", "download"),
+        "created_at": j.created_at,
+        "clip_count": len(clips),
+        "rendered_count": len(rendered),
+        "first_clip_id": first.id if first else None,
+        "poster_url": _poster_url(j, clips),
+    }
 
 
 @app.get("/api/jobs/{job_id}")
-def api_get_job(job_id: str, _: None = Depends(require_auth)):
+def api_get_job(job_id: str, request: Request, _: None = Depends(require_auth)):
     job = storage.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job tidak ditemukan")
+    _check_job_owner(request, job)
     clips = storage.list_clips(job_id)
+    needs_download = bool(not job.source_path and job.source_url)
     return {
-        "id": job.id, "status": job.status, "stage": job.stage,
+        "id": job.id, "status": storage.normalize_status(job.status), "stage": job.stage,
         "progress": job.progress, "message": job.message, "error": job.error,
         "source_name": job.source_name or job.source_url,
+        "ingest_mode": (job.settings or {}).get("ingest_mode", "download"),
+        "poster_url": _poster_url(job, clips),
         "clips": [
             {
                 "id": c.id, "idx": c.idx, "start": c.start_s, "end": c.end_s,
-                "score": c.viral_score, "hook": c.hook, "topic": c.topic,
+                "start_s": c.start_s, "end_s": c.end_s,
+                "score": c.viral_score, "viral_score": c.viral_score,
+                "hook": c.hook, "topic": c.topic,
                 "caption": c.caption, "reason": c.reason, "verdict": c.verdict,
-                "verdict_msg": c.verdict_msg,
+                "verdict_msg": c.verdict_msg, "risk_flags": c.risk_flags,
                 # Truth comes from the FILE on disk, not the DB flag: a clip
                 # whose file disappeared must not be advertised as "ready".
                 "rendered": bool(c.output_path) and Path(c.output_path).is_file(),
                 "status": _clip_true_status(c),
                 "output_path": c.output_path,
+                "thumb_url": f"/api/clips/{c.id}/thumb",
+                "style_overrides": c.style_overrides,
+                "words_override": c.words_override,
                 "has_source": bool(job.source_path) and Path(job.source_path).is_file(),
+                "needs_download": needs_download,
             }
             for c in clips
         ],
@@ -473,19 +594,308 @@ def _clip_true_status(c) -> str:
     return "idle"
 
 
+def _clip_view(clip) -> dict:
+    """Canonical clip JSON for the clip editor (GET /api/clips/{id}, PATCH)."""
+    return {
+        "id": clip.id,
+        "job_id": clip.job_id,
+        "idx": clip.idx,
+        "start_s": clip.start_s,
+        "end_s": clip.end_s,
+        "viral_score": clip.viral_score,
+        "hook": clip.hook,
+        "topic": clip.topic,
+        "caption": clip.caption,
+        "reason": clip.reason,
+        "risk_flags": clip.risk_flags,
+        "verdict": clip.verdict,
+        "verdict_msg": clip.verdict_msg,
+        # Truth comes from the file on disk, not the DB flag.
+        "rendered": bool(clip.output_path) and Path(clip.output_path).is_file(),
+        "status": _clip_true_status(clip),
+        "output_path": clip.output_path or None,
+        "thumb_url": f"/api/clips/{clip.id}/thumb",
+        "style_overrides": clip.style_overrides,
+        "words_override": clip.words_override,
+    }
+
+
+def _valid_words_override(value) -> bool:
+    if not isinstance(value, list):
+        return False
+    for entry in value:
+        if not isinstance(entry, dict):
+            return False
+        idx = entry.get("i")
+        if not isinstance(idx, int) or isinstance(idx, bool):
+            return False
+        if not isinstance(entry.get("text"), str):
+            return False
+    return True
+
+
+def _validate_style_overrides(style_overrides) -> None:
+    if style_overrides is None:
+        return
+    if not isinstance(style_overrides, dict):
+        raise HTTPException(400, "style_overrides harus berupa objek JSON")
+    for key in ("hook", "subtitle", "video"):
+        if key in style_overrides and not isinstance(style_overrides[key], dict):
+            raise HTTPException(400, f"style_overrides.{key} harus berupa objek JSON")
+    layout = (style_overrides.get("video") or {}).get("layout_mode")
+    if layout not in (None, "", "background", "landscape", "portrait", "split"):
+        raise HTTPException(400, "style_overrides.video.layout_mode tidak valid")
+    sub = style_overrides.get("subtitle") or {}
+    if sub.get("words_override") is not None and not _valid_words_override(sub["words_override"]):
+        raise HTTPException(400, "style_overrides.subtitle.words_override tidak valid")
+    vid = style_overrides.get("video") or {}
+    if vid.get("pan_x") is not None:
+        try:
+            float(vid["pan_x"])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "style_overrides.video.pan_x harus angka")
+    _validate_audio_overrides(style_overrides.get("audio"))
+
+
+def _validate_audio_overrides(audio) -> None:
+    """Validate the optional `audio` (BGM) section of style_overrides."""
+    if audio is None:
+        return
+    if not isinstance(audio, dict):
+        raise HTTPException(400, "style_overrides.audio harus berupa objek JSON")
+    track = audio.get("bgm_track")
+    if track is not None:
+        if not isinstance(track, str) or not track.strip():
+            raise HTTPException(400, "style_overrides.audio.bgm_track harus string atau null")
+        from app.media import renderer
+        if renderer.resolve_bgm_track(track) is None:
+            raise HTTPException(400, f"Track BGM tidak ditemukan: {track}")
+    vol = audio.get("bgm_volume")
+    if vol is not None:
+        if isinstance(vol, bool):
+            raise HTTPException(400, "style_overrides.audio.bgm_volume harus angka")
+        try:
+            fv = float(vol)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "style_overrides.audio.bgm_volume harus angka")
+        if fv < 0 or fv > 1:
+            raise HTTPException(400, "style_overrides.audio.bgm_volume harus antara 0 dan 1")
+    duck = audio.get("bgm_duck")
+    if duck is not None and not isinstance(duck, bool):
+        raise HTTPException(400, "style_overrides.audio.bgm_duck harus boolean")
+
+
+@app.get("/api/clips/{clip_id}")
+def api_get_clip(clip_id: str, request: Request, _: None = Depends(require_auth)):
+    """Full editable state of one clip, for the style editor."""
+    clip = storage.get_clip(clip_id)
+    if not clip:
+        raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+    return _clip_view(clip)
+
+
+@app.patch("/api/clips/{clip_id}")
+async def api_patch_clip(clip_id: str, request: Request, _: None = Depends(require_auth)):
+    """Edit a clip: times, caption, style, and per-word overrides."""
+    clip = storage.get_clip(clip_id)
+    if not clip:
+        raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Body JSON tidak valid")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Body harus objek JSON")
+
+    fields: dict = {}
+    times_changed = False
+
+    new_start = clip.start_s
+    new_end = clip.end_s
+    if "start_s" in body:
+        try:
+            new_start = float(body["start_s"])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "start_s harus angka")
+        times_changed = True
+    if "end_s" in body:
+        try:
+            new_end = float(body["end_s"])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "end_s harus angka")
+        times_changed = True
+
+    if times_changed:
+        if new_start < 0:
+            raise HTTPException(400, "start_s tidak boleh negatif")
+        if new_start >= new_end:
+            raise HTTPException(400, "start_s harus lebih kecil dari end_s")
+        job = storage.get_job(clip.job_id)
+        if job and job.source_path and Path(job.source_path).is_file():
+            try:
+                from app.media import renderer
+                duration = float(renderer.probe_video(Path(job.source_path)).duration)
+            except Exception as exc:  # noqa: BLE001 — skip duration check if ffprobe fails
+                log.warning("Probe durasi untuk PATCH gagal, cek durasi dilewati: %s", exc)
+                duration = 0.0
+            if duration > 0 and new_end > duration + 1e-6:
+                raise HTTPException(400, "end_s melebihi durasi video sumber")
+        fields["start_s"] = new_start
+        fields["end_s"] = new_end
+        # Old render is stale: invalidate it.
+        fields["rendered"] = False
+        fields["output_path"] = ""
+
+    if "caption" in body:
+        fields["caption"] = str(body["caption"])
+
+    if "style_overrides" in body:
+        style = body["style_overrides"]
+        _validate_style_overrides(style)
+        if style is not None and not isinstance(style, dict):
+            raise HTTPException(400, "style_overrides harus objek atau null")
+        fields["style_overrides"] = style
+
+    if "words_override" in body:
+        words = body["words_override"]
+        if words is not None and not _valid_words_override(words):
+            raise HTTPException(400, "words_override harus list {i:int, text:str}")
+        fields["words_override"] = words
+
+    if fields:
+        storage.update_clip(clip.id, **fields)
+    return _clip_view(storage.get_clip(clip.id))
+
+
+@app.get("/api/jobs/{job_id}/poster")
+def api_job_poster(job_id: str, request: Request, t: float = 1.0, _: None = Depends(require_auth)):
+    """Cached JPEG poster: one frame at `t` from the job's video (or first clip)."""
+    job = storage.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    _check_job_owner(request, job)
+
+    source = _poster_source(job)
+    if source is None:
+        raise HTTPException(404, "Video sumber tidak ditemukan")
+
+    cache = config.DATA_DIR / "posters" / f"{job_id}.jpg"
+    headers = {"Cache-Control": "public, max-age=3600"}
+    if t == 1.0 and cache.is_file():
+        return FileResponse(str(cache), media_type="image/jpeg", headers=headers)
+
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-ss", f"{max(0.0, t):.3f}", "-i", str(source),
+        "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", str(cache),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (subprocess.SubprocessError, OSError) as exc:
+        log.warning("Poster ffmpeg gagal: %s", exc)
+        raise HTTPException(404, "Gagal membuat poster")
+    if proc.returncode != 0 or not cache.is_file() or cache.stat().st_size == 0:
+        cache.unlink(missing_ok=True)
+        raise HTTPException(404, "Gagal membuat poster")
+    return FileResponse(str(cache), media_type="image/jpeg", headers=headers)
+
+
+@app.get("/api/clips/{clip_id}/thumb")
+def clip_thumb(clip_id: str, request: Request, _: None = Depends(require_auth)):
+    """Cached 480px JPEG of the frame at the centre of the clip (raw source)."""
+    clip = storage.get_clip(clip_id)
+    if not clip:
+        raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+
+    job = storage.get_job(clip.job_id)
+    if not job or not job.source_path or not Path(job.source_path).is_file():
+        raise HTTPException(404, "Video sumber tidak ditemukan")
+
+    headers = {"Cache-Control": "public, max-age=3600"}
+    cache = config.DATA_DIR / "thumbs" / f"{clip.id}.jpg"
+    if cache.is_file():
+        return FileResponse(str(cache), media_type="image/jpeg", headers=headers)
+
+    midpoint = (float(clip.start_s) + float(clip.end_s)) / 2.0
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-ss", f"{max(0.0, midpoint):.3f}", "-i", str(job.source_path),
+        "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", str(cache),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (subprocess.SubprocessError, OSError) as exc:
+        log.warning("Thumb ffmpeg gagal: %s", exc)
+        raise HTTPException(404, "Gagal membuat thumbnail")
+    if proc.returncode != 0 or not cache.is_file() or cache.stat().st_size == 0:
+        cache.unlink(missing_ok=True)
+        raise HTTPException(404, "Gagal membuat thumbnail")
+    return FileResponse(str(cache), media_type="image/jpeg", headers=headers)
+
+
+@app.get("/api/jobs/{job_id}/export.zip")
+def api_export_zip(job_id: str, request: Request, _: None = Depends(require_auth)):
+    """ZIP of every rendered clip (clip{N}.mp4) plus a captions.txt block file."""
+    job = storage.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    _check_job_owner(request, job)
+
+    clips = [c for c in storage.list_clips(job_id)
+             if c.output_path and Path(c.output_path).is_file()]
+    if not clips:
+        raise HTTPException(404, "Belum ada klip yang dirender")
+
+    fd, tmp_name = tempfile.mkstemp(suffix=".zip", prefix=f"export_{job_id}_")
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(tmp_name, "w", zipfile.ZIP_DEFLATED) as zf:
+            for c in clips:
+                zf.write(c.output_path, arcname=f"clip{c.idx + 1}.mp4")
+            lines = []
+            for c in clips:
+                lines.append(f"Klip {c.idx + 1}: {c.hook or c.topic or 'Klip ' + str(c.idx + 1)}")
+                if c.caption:
+                    lines.append(c.caption)
+                lines.append("")
+            zf.writestr("captions.txt", "\n".join(lines).rstrip() + "\n")
+    except Exception:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+    return FileResponse(
+        tmp_name,
+        media_type="application/zip",
+        filename=f"{job_id}.zip",
+        background=BackgroundTask(lambda p=tmp_name: Path(p).unlink(missing_ok=True)),
+    )
+
+
 @app.get("/api/history")
-def api_history(_: None = Depends(require_auth)):
-    """Return all historical video sessions with statistics."""
-    return storage.list_sessions_with_stats(limit=100)
+def api_history(request: Request, _: None = Depends(require_auth)):
+    """Return all historical video sessions with statistics (owned by caller)."""
+    return storage.list_sessions_with_stats(limit=100, user_id=_user_id(request))
+
+
+@app.post("/api/jobs/purge-failed")
+def api_purge_failed(request: Request, _: None = Depends(require_auth)):
+    """Explicitly purge failed/canceled sessions (no longer done automatically)."""
+    return {"ok": True, "purged": storage.purge_dead_sessions()}
 
 
 @app.post("/api/jobs/{job_id}/delete")
 @app.delete("/api/jobs/{job_id}")
-def api_delete_job(job_id: str, _: None = Depends(require_auth)):
+def api_delete_job(job_id: str, request: Request, _: None = Depends(require_auth)):
     """Permanently delete a session, all its rendered clips, source video, and DB rows."""
     job = storage.get_job(job_id)
     if not job:
         raise HTTPException(404, "Sesi tidak ditemukan")
+    _check_job_owner(request, job)
     res = storage.delete_job_and_assets(job_id)
     return res
 
@@ -500,6 +910,10 @@ async def api_batch_delete_jobs(request: Request, _: None = Depends(require_auth
     job_ids = payload.get("job_ids", [])
     if not job_ids:
         raise HTTPException(400, "Daftar job_ids tidak boleh kosong")
+    for jid in job_ids:
+        job = storage.get_job(jid)
+        if job is not None:
+            _check_job_owner(request, job)
     return storage.delete_jobs_batch(job_ids)
 
 
@@ -513,15 +927,20 @@ async def api_batch_delete_clips(request: Request, _: None = Depends(require_aut
     clip_ids = payload.get("clip_ids", [])
     if not clip_ids:
         raise HTTPException(400, "Daftar clip_ids tidak boleh kosong")
+    for cid in clip_ids:
+        clip = storage.get_clip(cid)
+        if clip is not None:
+            _check_clip_owner(request, clip)
     return storage.delete_clips_batch(clip_ids)
 
 
 @app.post("/api/jobs/{job_id}/cancel")
-def api_cancel_job(job_id: str, _: None = Depends(require_auth)):
+def api_cancel_job(job_id: str, request: Request, _: None = Depends(require_auth)):
     from app import cancel as cancel_mod
     job = storage.get_job(job_id)
     if not job:
         raise HTTPException(404, "Sesi tidak ditemukan")
+    _check_job_owner(request, job)
     queue = registry.get_queue()
     queue.cancel(job_id)
     cancel_mod.cancel_key(job_id)
@@ -535,64 +954,94 @@ def api_cancel_job(job_id: str, _: None = Depends(require_auth)):
 # ---- Clip Streaming & Download ----
 
 @app.get("/api/clips/{clip_id}/stream")
-def stream_clip(clip_id: str, _: None = Depends(require_auth)):
-    """Stream clip inline for in-browser video player preview."""
+def stream_clip(clip_id: str, request: Request, v: str = "", _: None = Depends(require_auth)):
+    """Stream clip inline for in-browser video player preview.
+
+    `v` is an optional cache-busting token (e.g. the file mtime) — ignored
+    functionally, but a different URL forces the browser to refetch.
+    """
     clip = storage.get_clip(clip_id)
     if not clip or not clip.output_path or not Path(clip.output_path).is_file():
         raise HTTPException(404, "Klip belum siap atau belum dirender")
+    _check_clip_owner(request, clip)
     return FileResponse(clip.output_path, media_type="video/mp4",
                         headers={"Content-Disposition": f"inline; filename={Path(clip.output_path).name}"})
 
 
 @app.get("/api/clips/{clip_id}/download")
-def download_clip(clip_id: str, _: None = Depends(require_auth)):
+def download_clip(clip_id: str, request: Request, _: None = Depends(require_auth)):
     """Download clip as an attachment."""
     clip = storage.get_clip(clip_id)
     if not clip or not clip.output_path or not Path(clip.output_path).is_file():
         raise HTTPException(404, "Klip belum siap atau belum dirender")
+    _check_clip_owner(request, clip)
     return FileResponse(clip.output_path, media_type="video/mp4",
                         filename=Path(clip.output_path).name)
 
 
-@app.get("/api/clips/{clip_id}/preview")
-def preview_clip(clip_id: str, _: None = Depends(require_auth)):
-    """Preview the RAW source segment for a clip so the style editor can show
-    video while the user adjusts settings — before the clip is rendered.
+def _preview_cmd(source: Path, out: Path, start: float, duration: float) -> list[str]:
+    """ffmpeg command that cuts a low-res RAW segment (no subtitles/hook burned)."""
+    return [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(source),
+        "-vf", "scale=-2:480",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+        "-f", "mp4", str(out),
+    ]
 
-    Cuts [start,end] from the job's source video (no subtitles/hook) with ffmpeg,
-    cached on disk so repeat views are instant. Falls back to the rendered clip
-    when the source is unavailable.
+
+def _preview_window(start_s: float, end_s: float, duration: float,
+                    pad: float = 5.0) -> tuple[float, float]:
+    """Window [start-5, end+5] clamped to [0, duration]; returns (start, length)."""
+    start = max(0.0, start_s - pad)
+    end = end_s + pad
+    if duration and duration > 0:
+        end = min(duration, end)
+    return start, max(0.3, end - start)
+
+
+@app.get("/api/clips/{clip_id}/preview")
+def preview_clip(clip_id: str, request: Request, pad: float = 5.0,
+                 _: None = Depends(require_auth)):
+    """Preview the RAW source segment (never the burned render) for the editor.
+
+    Cuts [start-pad, end+pad] from the job's SOURCE video, clamped to the video
+    duration. `pad` is optional (default 5s, clamped 0..30). Cached on disk so
+    repeat views are instant. Using the raw source — even after a clip is
+    rendered — is what fixes the re-edit bug (double subtitles/hook from
+    previewing an already-burned output).
     """
     clip = storage.get_clip(clip_id)
     if not clip:
         raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
 
-    # If already rendered, just stream the final clip.
-    if clip.output_path and Path(clip.output_path).is_file():
-        return FileResponse(clip.output_path, media_type="video/mp4",
-                            headers={"Content-Disposition": "inline"})
+    try:
+        source = clipsource.ensure_clip_source(clip)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    offset = clipsource.clip_time_offset(clip)
 
-    job = storage.get_job(clip.job_id)
-    if not job or not job.source_path or not Path(job.source_path).is_file():
-        raise HTTPException(404, "Klip belum dirender dan video sumber tidak ditemukan")
+    pad = max(0.0, min(30.0, float(pad)))
+    try:
+        from app.media import renderer
+        duration = float(renderer.probe_video(source).duration)
+    except Exception as exc:  # noqa: BLE001 — still try to cut without clamp
+        log.warning("Probe durasi preview gagal: %s", exc)
+        duration = 0.0
 
     cache_dir = config.DATA_DIR / "previews"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    out = cache_dir / f"{clip.id}.mp4"
+    # Keep the legacy name for the default pad; other pads get their own cache.
+    suffix = "" if pad == 5.0 else f"_p{pad:g}"
+    out = cache_dir / f"{clip.id}{suffix}.mp4"
 
     if not out.is_file():
         import subprocess
-        start = max(0.0, float(clip.start_s))
-        dur = max(0.3, float(clip.end_s) - float(clip.start_s))
-        # Fast, low-res, no re-encode of audio: scale to 480p, ultrafast.
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(job.source_path),
-            "-vf", "scale=-2:480",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
-            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
-            "-f", "mp4", str(out),
-        ]
+        start, dur = _preview_window(float(clip.start_s) - offset,
+                                     float(clip.end_s) - offset, duration, pad=pad)
+        cmd = _preview_cmd(source, out, start, dur)
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
         if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
             out.unlink(missing_ok=True)
@@ -602,8 +1051,94 @@ def preview_clip(clip_id: str, _: None = Depends(require_auth)):
                         headers={"Content-Disposition": "inline"})
 
 
+@app.post("/api/clips/{clip_id}/ensure-source")
+def api_ensure_source(clip_id: str, request: Request, _: None = Depends(require_auth)):
+    """Make sure the clip's media (full source or a downloaded segment) is ready."""
+    clip = storage.get_clip(clip_id)
+    if not clip:
+        raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+    cached = clipsource.clip_source_path(clip) is not None
+    started = time.time()
+    try:
+        clipsource.ensure_clip_source(clip)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    return {
+        "ready": True,
+        "offset": clipsource.clip_time_offset(clip),
+        "cached": cached,
+        "ms": int((time.time() - started) * 1000),
+    }
+
+
+@app.post("/api/clips/{clip_id}/trim-silence")
+def api_trim_silence(clip_id: str, request: Request, _: None = Depends(require_auth)):
+    """Trim leading/trailing silence from a clip window.
+
+    Analyses [start-2, end+2] of the clip's source with ffmpeg silencedetect,
+    then moves start_s/end_s inward to the first/last voiced instant (keeping a
+    small margin). Never extends the clip, never cuts the middle, and never
+    drops below the minimum duration; a failed/no-op detection returns
+    applied=False with a reason (HTTP 200).
+    """
+    clip = storage.get_clip(clip_id)
+    if not clip:
+        raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+
+    from app.media import renderer
+    orig_start, orig_end = float(clip.start_s), float(clip.end_s)
+
+    def _resp(applied: bool, start_s: float, end_s: float, reason: str = "") -> dict:
+        out = {
+            "applied": applied,
+            "start_s": round(float(start_s), 3),
+            "end_s": round(float(end_s), 3),
+            "trimmed_s": round((float(start_s) - orig_start) + (orig_end - float(end_s)), 3),
+        }
+        if reason:
+            out["reason"] = reason
+        return out
+
+    try:
+        source = clipsource.ensure_clip_source(clip)
+    except ValueError:
+        return _resp(False, orig_start, orig_end, "source_missing")
+    offset = clipsource.clip_time_offset(clip)
+
+    file_start = orig_start - offset
+    file_end = orig_end - offset
+    window_start = max(0.0, file_start - 2.0)
+    window_end = file_end + 2.0
+
+    try:
+        spans = renderer.detect_silence(
+            Path(source), window_start, window_end,
+            noise=config.TRIM_SILENCE_NOISE, min_d=config.TRIM_SILENCE_MIN_D,
+        )
+    except Exception as exc:  # noqa: BLE001 — best-effort, never a 500
+        log.warning("trim-silence deteksi gagal: %s", exc)
+        return _resp(False, orig_start, orig_end, "detect_failed")
+
+    new_start, new_end, applied, reason = renderer.compute_silence_trim(
+        file_start, file_end, spans,
+        margin=config.TRIM_SILENCE_MARGIN_S,
+        min_duration=config.TRIM_SILENCE_MIN_DURATION_S,
+    )
+    if not applied:
+        return _resp(False, orig_start, orig_end, reason)
+
+    new_start_s = new_start + offset
+    new_end_s = new_end + offset
+    # Times changed -> any existing render is stale.
+    storage.update_clip(clip.id, start_s=new_start_s, end_s=new_end_s,
+                        rendered=False, output_path="")
+    return _resp(True, new_start_s, new_end_s)
+
+
 @app.get("/api/clips/{clip_id}/transcript")
-def clip_transcript(clip_id: str, _: None = Depends(require_auth)):
+def clip_transcript(clip_id: str, request: Request, _: None = Depends(require_auth)):
     """Return word-level subtitle data for a clip, rebased to clip time.
 
     Powers the REAL-TIME browser preview in the style editor (like 2short.ai):
@@ -613,9 +1148,12 @@ def clip_transcript(clip_id: str, _: None = Depends(require_auth)):
     clip = storage.get_clip(clip_id)
     if not clip:
         raise HTTPException(404, "Klip tidak ditemukan")
-    job = storage.get_job(clip.job_id)
-    if not job or not job.source_path or not Path(job.source_path).is_file():
+    _check_clip_owner(request, clip)
+    try:
+        source = clipsource.ensure_clip_source(clip)
+    except ValueError:
         return {"words": [], "reason": "source_missing"}
+    offset = clipsource.clip_time_offset(clip)
 
     try:
         from app.media import transcriber
@@ -623,15 +1161,15 @@ def clip_transcript(clip_id: str, _: None = Depends(require_auth)):
         work.mkdir(parents=True, exist_ok=True)
         import shutil
         try:
-            tr = transcriber.transcribe(Path(job.source_path), work)
+            tr = transcriber.transcribe(Path(source), work)
         finally:
             shutil.rmtree(work, ignore_errors=True)
     except Exception as exc:  # noqa: BLE001
         log.warning("Transcript untuk preview gagal: %s", exc)
         return {"words": [], "reason": "transcribe_failed"}
 
-    start = float(clip.start_s)
-    end = float(clip.end_s)
+    start = float(clip.start_s) - offset
+    end = float(clip.end_s) - offset
     words_out = []
     for seg in tr.segments:
         if seg.end <= start or seg.start >= end:
@@ -657,14 +1195,17 @@ def clip_transcript(clip_id: str, _: None = Depends(require_auth)):
 
 
 @app.get("/api/clips/{clip_id}/facetrack")
-def clip_facetrack(clip_id: str, _: None = Depends(require_auth)):
+def clip_facetrack(clip_id: str, request: Request, _: None = Depends(require_auth)):
     """Return face-tracking keyframes for real-time CSS preview in the style editor."""
     clip = storage.get_clip(clip_id)
     if not clip:
         raise HTTPException(404, "Klip tidak ditemukan")
-    job = storage.get_job(clip.job_id)
-    if not job or not job.source_path or not Path(job.source_path).is_file():
+    _check_clip_owner(request, clip)
+    try:
+        source = clipsource.ensure_clip_source(clip)
+    except ValueError:
         return {"found": False, "keyframes": []}
+    offset = clipsource.clip_time_offset(clip)
 
     cache_file = config.DATA_DIR / "facetracks" / f"{clip.id}.json"
     if cache_file.is_file():
@@ -678,7 +1219,8 @@ def clip_facetrack(clip_id: str, _: None = Depends(require_auth)):
         work = config.WORK_DIR / f"ft_prev_{clip.id}"
         work.mkdir(parents=True, exist_ok=True)
         try:
-            ft = facetrack.track_faces(Path(job.source_path), float(clip.start_s), float(clip.end_s), work)
+            ft = facetrack.track_faces(Path(source), float(clip.start_s) - offset,
+                                       float(clip.end_s) - offset, work)
             res = {"found": ft.found_any, "keyframes": [[round(t, 3), round(x, 4)] for t, x in ft.keyframes]}
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps(res), encoding="utf-8")
@@ -696,6 +1238,13 @@ async def api_render_clip(clip_id: str, request: Request, _: None = Depends(requ
     clip = storage.get_clip(clip_id)
     if not clip:
         raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+    # Pre-warm the clip's media when possible (fast-scan segments); when nothing
+    # is available yet the render job reports the clear failure instead.
+    try:
+        clipsource.ensure_clip_source(clip)
+    except ValueError:
+        pass
 
     # Read optional JSON body for custom style overrides from the 2short.ai editor
     style_overrides = {}
@@ -708,9 +1257,14 @@ async def api_render_clip(clip_id: str, request: Request, _: None = Depends(requ
     except Exception:
         pass
 
+    _validate_style_overrides(style_overrides)
+
     if not force and not style_overrides and clip.rendered and clip.output_path and Path(clip.output_path).is_file():
         return {"ok": True, "already": True}
 
+    # Persist the style so reopening the editor restores the last settings.
+    if style_overrides:
+        storage.update_clip(clip.id, style_overrides=style_overrides)
     storage.update_clip(clip.id, status="rendering")
     queue = registry.get_queue()
     import time
@@ -724,11 +1278,63 @@ async def api_render_clip(clip_id: str, request: Request, _: None = Depends(requ
     return {"ok": True, "job_id": jid}
 
 
+@app.post("/api/clips/batch-render")
+async def api_batch_render(request: Request, _: None = Depends(require_auth)):
+    """Enqueue renders for many clips at once, with optional shared style."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Body harus objek JSON")
+    clip_ids = body.get("clip_ids")
+    if not isinstance(clip_ids, list) or not clip_ids:
+        raise HTTPException(400, "Daftar clip_ids tidak boleh kosong")
+    style_overrides = body.get("style_overrides")
+    _validate_style_overrides(style_overrides)
+    force = bool(body.get("force", False))
+
+    queue = registry.get_queue()
+    queued: list[str] = []
+    skipped: list[str] = []
+    for cid in clip_ids:
+        clip = storage.get_clip(cid)
+        if clip is None:
+            skipped.append(cid)
+            continue
+        parent = storage.get_job(clip.job_id)
+        if parent is None:
+            skipped.append(cid)
+            continue
+        _check_clip_owner(request, clip)
+        try:
+            clipsource.ensure_clip_source(clip)
+        except ValueError:
+            pass
+        if (not force and clip.rendered and clip.output_path
+                and Path(clip.output_path).is_file()):
+            skipped.append(cid)
+            continue
+        if style_overrides:
+            storage.update_clip(cid, style_overrides=style_overrides)
+        storage.update_clip(cid, status="rendering")
+        dedupe = f"render:{cid}:{time.time()}" if (force or style_overrides) else f"render:{cid}"
+        queue.enqueue("render_clip", {
+            "source_type": "clip_render",
+            "clip_id": cid,
+            "job_id": clip.job_id,
+            "style_overrides": style_overrides or {},
+        }, dedupe_key=dedupe)
+        queued.append(cid)
+    return {"queued": queued, "skipped": skipped}
+
+
 @app.post("/api/jobs/{job_id}/render-all")
-def api_render_all(job_id: str, _: None = Depends(require_auth)):
+def api_render_all(job_id: str, request: Request, _: None = Depends(require_auth)):
     job = storage.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job tidak ditemukan")
+    _check_job_owner(request, job)
     queue = registry.get_queue()
     enqueued = []
     for clip in storage.list_clips(job_id):
@@ -745,6 +1351,9 @@ def api_render_all(job_id: str, _: None = Depends(require_auth)):
 @app.get("/events/{job_id}")
 async def events(job_id: str, request: Request, _: None = Depends(require_auth)):
     """Server-Sent Events stream for a job with Last-Event-ID replay."""
+    job = storage.get_job(job_id)
+    if job is not None:
+        _check_job_owner(request, job)
     events_bus = registry.get_events()
     last_seq = 0
     header_last = request.headers.get("Last-Event-ID")
@@ -759,6 +1368,151 @@ async def events(job_id: str, request: Request, _: None = Depends(require_auth))
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- System health ----
+
+_BUNDLED_FONTS = ["Montserrat", "Poppins", "Anton", "Bangers", "Inter", "Plus Jakarta Sans"]
+
+# The LLM probe is the only network call here; cache it briefly so a polling UI
+# doesn't hammer the proxy. Module-level + timestamp (single-process app).
+_HEALTH_CACHE: dict = {"at": 0.0, "llm": None}
+_HEALTH_TTL_S = 10.0
+
+
+def _llm_probe() -> dict:
+    """Lightweight GET to the LLM base URL. Never raises; fake driver = unreachable."""
+    base = config.LLM_BASE_URL
+    parsed = urlparse(base)
+    host = parsed.hostname or base
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    info = {
+        "model": config.LLM_MODEL,
+        "base_url_host": host,
+        "reachable": False,
+        "latency_ms": None,
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if config.LLM_DRIVER == "fake" or not base:
+        return info
+    for url in (f"{base}/models", base):
+        started = time.time()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=2) as resp:
+                resp.read(1)
+            reachable = True
+        except urllib.error.HTTPError:
+            reachable = True  # server answered (any status) => reachable
+        except Exception:  # noqa: BLE001 — a health probe must never throw
+            reachable = False
+        if reachable:
+            info["reachable"] = True
+            info["latency_ms"] = int((time.time() - started) * 1000)
+            break
+    return info
+
+
+def _whisper_info() -> dict:
+    cached = False
+    try:
+        from app.media.transcriber import _local_model_dir
+        cached = _local_model_dir(config.WHISPER_MODEL) is not None
+    except Exception:  # noqa: BLE001
+        cached = False
+    return {
+        "model": config.WHISPER_MODEL,
+        "device": config.WHISPER_DEVICE,
+        "compute_type": config.WHISPER_COMPUTE_TYPE,
+        "cached_in_hf": cached,
+    }
+
+
+def _queue_counts() -> dict:
+    counts = {"queued": 0, "running": 0, "done": 0, "failed": 0, "canceled": 0}
+    try:
+        with storage._connect() as conn:
+            rows = conn.execute("SELECT status, COUNT(*) AS c FROM jobs GROUP BY status").fetchall()
+        for r in rows:
+            status = storage.normalize_status(r["status"])
+            if status in counts:
+                counts[status] += int(r["c"])
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Health: hitung queue gagal: %s", exc)
+    return counts
+
+
+def _dir_bytes(path: Path) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += (Path(root) / name).stat().st_size
+            except OSError:
+                continue
+    return total
+
+
+def _count_files(path: Path, pattern: str) -> int:
+    try:
+        return sum(1 for p in path.glob(pattern) if p.is_file())
+    except OSError:
+        return 0
+
+
+def _storage_info() -> dict:
+    data_dir = config.DATA_DIR
+    try:
+        usage = shutil.disk_usage(data_dir if data_dir.exists() else config.REPO_ROOT)
+        free, total = int(usage.free), int(usage.total)
+    except OSError:
+        free = total = 0
+    db_path = config.DB_PATH
+    try:
+        db_bytes = db_path.stat().st_size if db_path.is_file() else 0
+    except OSError:
+        db_bytes = 0
+    return {
+        "data_dir_bytes": _dir_bytes(data_dir),
+        "db_bytes": db_bytes,
+        "disk_free_bytes": free,
+        "disk_total_bytes": total,
+        "previews": _count_files(data_dir / "previews", "*.mp4"),
+        "facetracks": _count_files(data_dir / "facetracks", "*.json"),
+        "thumbs": _count_files(data_dir / "thumbs", "*.jpg"),
+        "posters": _count_files(data_dir / "posters", "*.jpg"),
+    }
+
+
+def _fonts_info() -> dict:
+    name = ""
+    try:
+        from app.media.renderer import resolve_font_path
+        path = resolve_font_path(config.SUBTITLE_FONT_PATH, config.SUBTITLE_FONT_NAME)
+        if path:
+            name = Path(path).name
+    except Exception:  # noqa: BLE001
+        name = Path(config.SUBTITLE_FONT_PATH or config.SUBTITLE_FONT_NAME).name
+    return {"bundled": list(_BUNDLED_FONTS), "subtitle_font_path": name}
+
+
+@app.get("/api/system/health")
+def api_system_health(_: None = Depends(require_auth)):
+    """System health for the UI: LLM, whisper, queue, storage, fonts, version."""
+    now = time.time()
+    llm = _HEALTH_CACHE.get("llm")
+    if llm is None or (now - _HEALTH_CACHE.get("at", 0.0)) > _HEALTH_TTL_S:
+        llm = _llm_probe()
+        _HEALTH_CACHE["llm"] = llm
+        _HEALTH_CACHE["at"] = now
+    return {
+        "llm": llm,
+        "whisper": _whisper_info(),
+        "queue": _queue_counts(),
+        "storage": _storage_info(),
+        "fonts": _fonts_info(),
+        "version": app.version,
+    }
 
 
 # ---- Preset & Campaign APIs ----
@@ -776,6 +1530,13 @@ def api_preset(preset_id: str, _: None = Depends(require_auth)):
     if preset is None:
         raise HTTPException(404, "Preset tidak ditemukan")
     return JSONResponse(preset)
+
+
+@app.get("/api/bgm/tracks")
+def api_bgm_tracks(_: None = Depends(require_auth)):
+    """List background-music files in the BGM folder (empty list if missing)."""
+    from app.media import renderer
+    return {"tracks": renderer.list_bgm_tracks()}
 
 
 @app.get("/api/campaigns")

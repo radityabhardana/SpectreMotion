@@ -57,6 +57,14 @@ OUTPUT_DIR = _path("OUTPUT_DIR", "data/output")
 TRANSCRIPT_CACHE_DIR = _path("TRANSCRIPT_CACHE_DIR", "data/cache/transcripts")
 MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 2048)
 
+# ---- Fast scan (captions-first YouTube ingest) ----
+# Analyse captions without downloading video; clips pull a padded segment on demand.
+FAST_SCAN_DEFAULT = _bool("FAST_SCAN_DEFAULT", True)
+# Never cut a single source segment longer than this (seconds).
+FAST_SCAN_MAX_SEGMENT_S = _float("FAST_SCAN_MAX_SEGMENT_S", 120)
+# Padding added before/after a clip window when downloading its segment.
+FAST_SCAN_PAD_S = _float("FAST_SCAN_PAD_S", 5)
+
 # ---- Logging ----
 LOG_DIR = _path("LOG_DIR", "data/logs")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -65,6 +73,18 @@ LOG_BACKUP_COUNT = _int("LOG_BACKUP_COUNT", 3)
 
 # ---- Auth ----
 APP_TOKEN = os.getenv("APP_TOKEN", "")
+
+
+def personal_mode() -> bool:
+    """Single-user local mode: skip login entirely and send `/` straight to the
+    studio. Enabled by SPECTRE_PERSONAL=1 (read at call time so it's testable)."""
+    return _bool("SPECTRE_PERSONAL", False)
+
+
+def allow_open_register() -> bool:
+    """Public self-registration after the first admin exists is closed by
+    default; set SPECTRE_ALLOW_REGISTER=1 to reopen it (read at call time)."""
+    return _bool("SPECTRE_ALLOW_REGISTER", False)
 
 # ---- Telegram bot ----
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
@@ -126,6 +146,17 @@ AUDIO_LOUDNORM_FILTER = os.getenv(
     "AUDIO_LOUDNORM_FILTER", "loudnorm=I=-16:TP=-1.5:LRA=11"
 )
 
+# ---- Background music ----
+# Folder where BGM files live; each file (mp3/wav/m4a/aac/ogg) is a track.
+BGM_DIR = _path("BGM_DIR", "assets/bgm")
+# Default mix gain when the payload omits bgm_volume (0..1).
+BGM_DEFAULT_VOLUME = _float("BGM_DEFAULT_VOLUME", 0.18)
+# silencedetect tuning for the trim-silence endpoint.
+TRIM_SILENCE_NOISE = os.getenv("TRIM_SILENCE_NOISE", "-35dB")
+TRIM_SILENCE_MIN_D = _float("TRIM_SILENCE_MIN_D", 0.35)
+TRIM_SILENCE_MARGIN_S = _float("TRIM_SILENCE_MARGIN_S", 0.05)
+TRIM_SILENCE_MIN_DURATION_S = _float("TRIM_SILENCE_MIN_DURATION_S", 3.0)
+
 # ---- Subtitles / hook ----
 SUBTITLE_FONT_NAME = os.getenv("SUBTITLE_FONT_NAME", "DejaVu Sans Bold")
 SUBTITLE_FONT_PATH = os.getenv("SUBTITLE_FONT_PATH", "")
@@ -139,5 +170,6 @@ SUPPORTED_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, UPLOAD_DIR, WORK_DIR, OUTPUT_DIR, DB_PATH.parent):
+    for d in (DATA_DIR, UPLOAD_DIR, WORK_DIR, OUTPUT_DIR, DATA_DIR / "posters",
+              DATA_DIR / "segments", DB_PATH.parent, BGM_DIR):
         d.mkdir(parents=True, exist_ok=True)

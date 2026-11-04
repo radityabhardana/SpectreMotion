@@ -67,7 +67,7 @@ def verify_password(password: str, stored: str) -> bool:
 
 @dataclass
 class User:
-    id: int
+    id: Optional[int]
     username: str
     is_admin: bool
 

@@ -3,23 +3,104 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#070709" />
   <title>SpectreMotion — AI Shorts Generator</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="/static/style.css?v=studio3" />
+  <link rel="stylesheet" href="/static/style.css?v=studio25" />
+  <link rel="icon" href="data:," />
   <script>document.documentElement.classList.add('js');</script>
+  <style>
+    /* Cockpit Specific Layout */
+    .cockpit-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-subtle); }
+    .cockpit-title { font-size: var(--fs-h1); font-weight: 700; color: var(--text); margin: 0; line-height: 1.2; }
+    .cockpit-indicator { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--pill); font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-2); }
+    .cockpit-indicator .live-dot { background: var(--ok); }
+
+    /* Smart Ingest Bar */
+    .ingest-card { padding: var(--sp-4); }
+    .ingest-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+    .mode-toggle { display: inline-flex; background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--pill); padding: 2px; gap: 2px; flex-shrink: 0; }
+    .mode-btn { background: transparent; border: none; color: var(--text-3); font-family: var(--font-mono); font-size: var(--fs-mono-sm); font-weight: 600; padding: 6px 12px; border-radius: var(--pill); cursor: pointer; transition: all var(--motion-micro); }
+    .mode-btn:hover { color: var(--text); }
+    .mode-btn.active { background: var(--bg-overlay); color: var(--text); }
+    .ingest-box { flex: 1 1 300px; min-width: 0; }
+    .ingest-card.dragover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border); }
+    .browse-trigger { background: var(--bg-overlay); border: 1px solid var(--border-subtle); color: var(--text-2); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 11px; font-family: var(--font-mono); cursor: pointer; white-space: nowrap; }
+    .browse-trigger:hover { background: var(--bg-active); color: var(--text); }
+    .file-chip { flex: 1; display: flex; align-items: baseline; gap: var(--sp-2); overflow: hidden; font-size: var(--fs-body-sm); }
+    .file-chip strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+    .file-chip span { font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-3); }
+    .file-clear-btn { background: transparent; border: none; color: var(--text-3); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
+    .file-clear-btn:hover { color: var(--danger); }
+    .cockpit-select { background: var(--bg-surface); border: 1px solid var(--border-medium); color: var(--text); border-radius: var(--radius-sm); padding: 8px 12px; font-family: inherit; font-size: 13px; height: 42px; outline: none; cursor: pointer; }
+    .cockpit-select:focus { border-color: var(--accent); }
+    .cockpit-advanced { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border-subtle); }
+    .cockpit-advanced summary { font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; user-select: none; }
+    .cockpit-advanced summary:hover { color: var(--text-2); }
+    .advanced-body { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; padding-top: var(--sp-2); }
+
+    /* Active Queue Strip */
+    .queue-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); }
+    .queue-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); margin-bottom: var(--sp-2); }
+    .queue-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    .queue-name { font-size: var(--fs-body-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Projects Grid */
+    .projects-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-2); }
+    .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-4); }
+    .project-card { display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-md); overflow: hidden; text-decoration: none; color: inherit; transition: transform var(--motion-structural), border-color var(--motion-micro); }
+    .project-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+    .poster-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .poster-box img { width: 100%; height: 100%; object-fit: cover; }
+    .poster-ph { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-3); font-family: var(--font-mono); font-size: 11px; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0, rgba(255,255,255,0.015) 10px, transparent 10px, transparent 20px); }
+    .poster-ph svg { width: 24px; height: 24px; opacity: 0.6; }
+    .project-badge { position: absolute; top: 8px; right: 8px; }
+    .project-info { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+    .project-title { font-size: var(--fs-body); font-weight: 600; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .project-sub { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-3); }
+
+    /* Empty State Checklist */
+    .checklist-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); width: 100%; max-width: 860px; margin: var(--sp-4) auto 0; text-align: left; }
+    @media (max-width: 768px) { .checklist-grid { grid-template-columns: 1fr; } }
+    .check-step { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--sp-4); cursor: pointer; display: flex; flex-direction: column; gap: var(--sp-1); transition: all var(--motion-micro); }
+    .check-step:hover { border-color: var(--border-accent); background: var(--bg-overlay); transform: translateY(-2px); }
+    .step-idx { font-family: var(--font-mono); font-size: var(--fs-mono-sm); font-weight: 700; color: var(--accent); }
+    .step-name { font-size: var(--fs-body); font-weight: 700; color: var(--text); margin: 0; }
+    .step-desc { font-size: 12px; color: var(--text-2); margin: 0; line-height: 1.4; flex: 1; }
+    .step-cta { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; }
+    .check-step:hover .step-cta { color: var(--accent); }
+
+    @media (pointer: coarse) {
+      .mode-btn, .cockpit-select, .browse-trigger, .check-step, .btn-sm { min-height: 40px; }
+    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  </style>
 </head>
 <body>
-  <header class="topbar">
-    <a href="/" class="brand">
+  <a href="#main" class="skip-link">Lompat ke konten</a>
+  <input type="checkbox" id="sidebar-toggle" class="sidebar-toggle-input" aria-label="Buka atau tutup menu navigasi" />
+  <label for="sidebar-toggle" class="sidebar-toggle-btn" aria-label="Buka menu navigasi">
+    <span class="ico-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>
+    <span class="ico-close" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></span>
+  </label>
+
+  <aside class="sidebar" aria-label="Navigasi samping">
+    <a href="/studio" class="brand">
       <span class="brand-mark">
         <svg viewBox="0 0 24 24"><path d="M4 4.5l10 7.5-10 7.5V4.5zm8 0l10 7.5-10 7.5V4.5z"/></svg>
       </span>
       <h1>SpectreMotion</h1>
     </a>
     <nav class="nav-links" aria-label="Navigasi utama">
-      <a href="/" class="nav-link active">Generator</a>
-      <a href="/history" class="nav-link">Riwayat</a>
+      <a href="/studio" class="nav-link active">
+        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></span>
+        <span>Generator</span>
+      </a>
+      <a href="/history" class="nav-link">
+        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></span>
+        <span>Riwayat</span>
+      </a>
+      <div id="sys-health" class="sys-health" role="status" aria-live="polite"></div>
+      {% if not personal_mode() %}
       <span class="nav-divider" aria-hidden="true"></span>
       {% if user and user.username %}
         <span class="user-chip" title="Akun: {{ user.username }}">
@@ -37,236 +118,805 @@
           <span>Masuk / Daftar</span>
         </a>
       {% endif %}
+      {% endif %}
     </nav>
-  </header>
+  </aside>
+  <label for="sidebar-toggle" class="sidebar-overlay" aria-hidden="true"></label>
 
-  <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="hero-badge reveal">
-          <span class="badge-dot"></span>
-          <span>AI Viral Shorts Studio</span>
-        </div>
-        <h1 class="hero-title reveal" style="--reveal-delay:60ms">
-          Ubah video panjang jadi <em class="gradient-text">klip pendek viral</em>
-        </h1>
-        <p class="hero-subtitle reveal" style="--reveal-delay:120ms">
-          Transkripsi Whisper presisi, kurasi momen otomatis, face tracking, dan subtitle animasi dinamis. Siap publish ke TikTok, Reels, dan YouTube Shorts.
-        </p>
-        <div class="hero-meta reveal" style="--reveal-delay:180ms">
-          <span><b>Whisper</b> presisi</span>
-          <i aria-hidden="true"></i>
-          <span><b>9:16</b> otomatis</span>
-          <i aria-hidden="true"></i>
-          <span><b>{{ max_clips }}</b> klip / sesi</span>
-        </div>
+  <main id="main" tabindex="-1">
+    <!-- Operational Cockpit Header -->
+    <header class="cockpit-head">
+      <div>
+        <span class="eyebrow">Workspace Cockpit</span>
+        <h1 class="cockpit-title">Generator Klip</h1>
       </div>
+      <div class="cockpit-indicator">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>Cockpit Aktif</span>
+      </div>
+    </header>
 
-      <aside class="hero-aside reveal" style="--reveal-delay:160ms" aria-label="Alur kerja">
-        <div class="hero-aside-head">
-          <span class="eyebrow">Alur kerja</span>
-          <span class="hero-aside-index">01 — 03</span>
+    <!-- Smart Ingest Bar -->
+    <section class="card ingest-card" id="cockpit-ingest-panel" aria-label="Panel input video">
+      <form id="job-form" enctype="multipart/form-data">
+        <input type="hidden" name="source_type" id="source_type" value="url" />
+
+        <div class="ingest-row">
+          <!-- URL / File Toggle -->
+          <div class="mode-toggle" role="group" aria-label="Mode Input">
+            <button type="button" class="mode-btn active" id="mode-url" onclick="setIngestMode('url')" aria-pressed="true">URL</button>
+            <button type="button" class="mode-btn" id="mode-file" onclick="setIngestMode('file')" aria-pressed="false">File</button>
+          </div>
+
+          <!-- URL Input Box -->
+          <div class="input-bar-group ingest-box" id="url-box">
+            <label for="url-input" class="sr-only">URL YouTube atau Google Drive</label>
+            <input
+              type="url"
+              id="url-input"
+              name="url"
+              class="input-bar-field"
+              placeholder="Tempel URL YouTube / Google Drive, atau seret file..."
+              oninput="onUrlInput(this)"
+              onpaste="onUrlPaste(event)"
+              autocomplete="off"
+              required
+            />
+            <button type="button" class="browse-trigger" onclick="document.getElementById('file-input').click()" title="Pilih file dari komputer">
+              Pilih file
+            </button>
+          </div>
+
+          <!-- File Display Box (hidden by default) -->
+          <div class="input-bar-group ingest-box" id="file-box" style="display: none;">
+            <div class="file-chip">
+              <strong id="file-display-name">Belum ada file dipilih</strong>
+              <span id="file-display-size"></span>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('file-input').click()">Ganti file</button>
+            <button type="button" class="file-clear-btn" onclick="clearSelectedFile()" title="Hapus file" aria-label="Batal pilih file">&times;</button>
+          </div>
+
+          <!-- Hidden Native File Input -->
+          <input
+            type="file"
+            id="file-input"
+            name="file"
+            accept="video/mp4,video/quicktime,video/x-matroska,video/webm"
+            style="display: none;"
+            onchange="onFileInputChange(this)"
+          />
+
+          <!-- Preset / Brand Kit Dropdown -->
+          <label for="preset_id" class="sr-only">Preset Brand Kit</label>
+          <select name="preset_id" id="preset_id" class="cockpit-select" aria-label="Pilih Preset Subtitle &amp; Gaya">
+            <option value="default">Preset: Default</option>
+            {% for p in presets %}
+              {% if p.id != 'default' %}
+              <option value="{{ p.id }}">{{ p.name }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+
+          <!-- Primary Submit Button -->
+          <button type="submit" class="btn btn-primary" id="btn-submit" style="height: 42px; padding: 0 18px;">
+            <span>Buat klip</span>
+            <span aria-hidden="true">→</span>
+          </button>
+
+          <!-- Sample URL Button -->
+          <button type="button" class="btn btn-ghost" id="btn-sample" onclick="loadSampleUrl()" style="height: 42px;">
+            Coba contoh
+          </button>
         </div>
-        <ol class="pipeline">
-          <li>
-            <span class="pipeline-num">01</span>
-            <div><strong>Tempel atau unggah</strong><span>YouTube, Drive, atau file MP4.</span></div>
-          </li>
-          <li>
-            <span class="pipeline-num">02</span>
-            <div><strong>Kurasi momen viral</strong><span>Skor retensi &amp; hook otomatis.</span></div>
-          </li>
-          <li>
-            <span class="pipeline-num">03</span>
-            <div><strong>Render 9:16</strong><span>Siap posting ke semua platform.</span></div>
-          </li>
-        </ol>
-      </aside>
+
+        <!-- Mode Cepat (YouTube Fast Scan) -->
+        <div class="fast-scan-row" id="fast-scan-wrap">
+          <div class="fast-scan-left">
+            <label class="fast-scan-label" for="fast_scan">
+              <input type="checkbox" id="fast_scan" name="fast_scan" value="1" checked onchange="onFastScanChange(this)" />
+              <span class="fast-scan-switch" aria-hidden="true"></span>
+              <span class="fast-scan-text-wrap">
+                <span>Mode cepat (YouTube)</span>
+                <span class="fast-scan-badge">Subtitle</span>
+              </span>
+            </label>
+          </div>
+          <span class="fast-scan-hint" id="fast-scan-hint">Katalog dibuat dari subtitle YouTube, video diunduh per klip saat pratinjau/render.</span>
+        </div>
+
+        <!-- Advanced Options Drawer -->
+        <details class="cockpit-advanced" id="advanced-drawer">
+          <summary>Opsi lanjutan</summary>
+          <div class="advanced-body">
+            <div>
+              <label for="campaign_id" class="eyebrow" style="display: block; margin-bottom: 4px;">Campaign Profil</label>
+              <select name="campaign_id" id="campaign_id" class="cockpit-select" style="height: 38px;">
+                <option value="none">Tanpa Campaign</option>
+              </select>
+            </div>
+            <div style="margin-top: 16px;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer;" for="auto_render_cb">
+                <input type="checkbox" id="auto_render_cb" onchange="onAutoRenderChange(this)" />
+                <span>Render klip otomatis setelah kurasi selesai</span>
+              </label>
+              <input type="hidden" name="auto_render" id="auto_render" value="false" />
+            </div>
+          </div>
+        </details>
+
+        <!-- Status & Feedback -->
+        <div id="form-msg" role="status" aria-live="polite" style="min-height: 20px; font-size: 13px; margin-top: 8px; color: var(--text-2);"></div>
+
+        <!-- Backward Compatibility Dummy Targets -->
+        <div style="display: none;" aria-hidden="true">
+          <div id="url-pane"></div>
+          <div id="file-pane"></div>
+          <button type="button" id="tab-url"></button>
+          <button type="button" id="tab-file"></button>
+          <button type="submit" id="btn-submit-file"></button>
+          <div id="dropzone-label"></div>
+        </div>
+      </form>
     </section>
 
-    <section class="generator-shell reveal" style="--reveal-delay:200ms">
-      <div class="generator-glow" aria-hidden="true"></div>
-      <div class="generator-head">
+    <!-- Active Queue Strip -->
+    <section id="active-queue-strip" class="card" role="status" aria-live="polite" style="display: none; padding: var(--sp-4);">
+      <div class="queue-head">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="live-dot" aria-hidden="true" style="background: var(--warn);"></span>
+          <h2 style="font-size: 15px; font-weight: 700; margin: 0;">Antrean Aktif (<span id="queue-count">0</span>)</h2>
+        </div>
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-3);">Refresh tiap 5s</span>
+      </div>
+      <div id="queue-items-container">
+        <!-- Rendered via JS -->
+      </div>
+    </section>
+
+    <!-- Recent Projects Grid -->
+    <section id="recent-projects-section" style="display: none;">
+      <div class="projects-head">
         <div>
-          <span class="eyebrow generator-eyebrow">Mulai sesi baru</span>
-          <h2 class="generator-title">Siap memotong video?</h2>
+          <span class="eyebrow">Pustaka Proyek</span>
+          <h2 style="font-size: 18px; font-weight: 700; margin: 0;">Proyek Terbaru</h2>
         </div>
-        <span class="generator-chip">OUTPUT 9:16 · MP4</span>
+        <a href="/history" class="btn btn-sm btn-ghost">
+          <span>Lihat semua</span>
+          <span aria-hidden="true">→</span>
+        </a>
       </div>
-
-      <section class="card generator-card">
-        <form id="job-form" enctype="multipart/form-data">
-          <div class="tabs" role="tablist">
-            <button type="button" class="tab-btn active" id="tab-url" onclick="setTab('url')" role="tab" aria-selected="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-              URL YouTube / Video
-            </button>
-            <button type="button" class="tab-btn" id="tab-file" onclick="setTab('file')" role="tab" aria-selected="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              Unggah File Lokal
-            </button>
-          </div>
-
-          <input type="hidden" name="source_type" id="source_type" value="url" />
-
-          <div id="url-pane">
-            <div class="input-bar-group">
-              <input
-                type="url"
-                id="url-input"
-                name="url"
-                class="input-bar-field"
-                placeholder="https://www.youtube.com/watch?v=..."
-                required
-              />
-              <button type="submit" class="btn" id="btn-submit">
-                <span>Proses Video</span>
-                <span aria-hidden="true" style="font-size: 15px;">→</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="file-pane" style="display:none">
-            <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()" tabindex="0">
-              <div class="drop-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              </div>
-              <div class="dropzone-title" id="dropzone-label">Pilih file video atau seret ke sini</div>
-              <div class="dropzone-sub">Mendukung format MP4, MOV, MKV, WEBM (maks 2GB)</div>
-              <input type="file" id="file-input" name="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm" onchange="fileSelected(this)" />
-            </div>
-            <div style="text-align: right; margin-top: 14px;">
-              <button type="submit" class="btn" id="btn-submit-file">
-                <span>Proses Video</span>
-                <span aria-hidden="true" style="font-size: 15px;">→</span>
-              </button>
-            </div>
-          </div>
-
-          <input type="hidden" name="preset_id" value="default" />
-          <input type="hidden" name="auto_render" value="false" />
-          <input type="hidden" name="campaign_id" value="none" />
-
-          <div id="form-msg" style="margin-top: 12px; font-size: 13px; text-align: center; color: var(--text-2); min-height: 20px;"></div>
-        </form>
-      </section>
+      <div class="projects-grid" id="projects-grid">
+        <!-- Rendered via JS (max 12 kartu) -->
+      </div>
     </section>
 
-    <!-- Capabilities Bento Strip -->
-    <section class="bento-strip" aria-label="Kemampuan studio">
-      <article class="bento-card bento-card--lead reveal" style="--reveal-delay:60ms">
-        <div class="bento-top">
-          <div class="bento-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>
-          </div>
-          <span class="bento-index">01</span>
+    <!-- Empty State (Checklist 3 Langkah) -->
+    <section id="cockpit-empty-state" class="card empty-state" style="display: none;">
+      <span class="pill pill-queued" style="margin-bottom: 8px;">Mulai Cepat</span>
+      <h3>Belum ada sesi video</h3>
+      <p>Ikuti 3 langkah mudah untuk menghasilkan klip vertikal pertama Anda:</p>
+      <div class="checklist-grid">
+        <div class="check-step" onclick="focusIngestInput()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusIngestInput()">
+          <span class="step-idx">01</span>
+          <h4 class="step-name">Tempel Link / File</h4>
+          <p class="step-desc">Masukkan link YouTube, Google Drive, atau seret file video MP4 ke bar di atas.</p>
+          <span class="step-cta">Mulai isi &rarr;</span>
         </div>
-        <h3 class="bento-title">Deteksi Hook AI</h3>
-        <p class="bento-desc">Menganalisis alur naskah audio untuk menemukan momen 15–60 detik dengan retensi dan skor viralitas tertinggi.</p>
-      </article>
-
-      <article class="bento-card reveal" style="--reveal-delay:140ms">
-        <div class="bento-top">
-          <div class="bento-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2"/><path d="M20 7V5a1 1 0 0 0-1-1h-2"/><path d="M4 17v2a1 1 0 0 0 1 1h2"/><path d="M20 17v2a1 1 0 0 1-1 1h-2"/><circle cx="12" cy="12" r="3"/></svg>
-          </div>
-          <span class="bento-index">02</span>
+        <div class="check-step" onclick="focusPresetSelect()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusPresetSelect()">
+          <span class="step-idx">02</span>
+          <h4 class="step-name">Pilih Preset Gaya</h4>
+          <p class="step-desc">Tentukan format visual subtitle karaoke animasi dan gaya framing 9:16.</p>
+          <span class="step-cta">Pilih gaya &rarr;</span>
         </div>
-        <h3 class="bento-title">Face Motion Tracking</h3>
-        <p class="bento-desc">Kamera 9:16 otomatis mengikuti wajah pembicara secara halus dengan S-curve easing, mencegah pembicara terpotong layar.</p>
-      </article>
-
-      <article class="bento-card reveal" style="--reveal-delay:220ms">
-        <div class="bento-top">
-          <div class="bento-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-          </div>
-          <span class="bento-index">03</span>
+        <div class="check-step" onclick="focusSubmitBtn()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusSubmitBtn()">
+          <span class="step-idx">03</span>
+          <h4 class="step-name">Buat Klip &amp; Render</h4>
+          <p class="step-desc">Jalankan proses AI untuk memilah hook retensi tinggi dan memotong klip.</p>
+          <span class="step-cta">Jalankan proses &rarr;</span>
         </div>
-        <h3 class="bento-title">Subtitle 2short &amp; Drag</h3>
-        <p class="bento-desc">Preset karaoke word-bounce, font Google Fonts real-time, dan geser posisi teks langsung di kanvas preview.</p>
-      </article>
+      </div>
     </section>
   </main>
 
   <script>
-    function setTab(type) {
-      document.getElementById('source_type').value = type;
-      const isFile = type === 'file';
-      document.getElementById('file-pane').style.display = isFile ? 'block' : 'none';
-      document.getElementById('url-pane').style.display = isFile ? 'none' : 'block';
-      document.getElementById('tab-file').classList.toggle('active', isFile);
-      document.getElementById('tab-url').classList.toggle('active', !isFile);
-      document.getElementById('tab-file').setAttribute('aria-selected', String(isFile));
-      document.getElementById('tab-url').setAttribute('aria-selected', String(!isFile));
-      if (isFile) document.getElementById('url-input').removeAttribute('required');
-      else document.getElementById('url-input').setAttribute('required', 'true');
+    function isYouTubeUrl(val) {
+      if (!val) return false;
+      return /(?:youtube\.com|youtu\.be)/i.test(val);
     }
 
-    function fileSelected(input) {
+    let userToggledFastScan = false;
+
+    function onFastScanChange(cb) {
+      userToggledFastScan = true;
+    }
+
+    function updateFastScanState() {
+      const sourceType = document.getElementById('source_type') ? document.getElementById('source_type').value : 'url';
+      const urlInput = document.getElementById('url-input');
+      const urlVal = (urlInput ? urlInput.value : '').trim();
+      const fsWrap = document.getElementById('fast-scan-wrap');
+      const fsCb = document.getElementById('fast_scan');
+      if (!fsCb) return;
+
+      if (sourceType === 'file') {
+        fsCb.checked = false;
+        fsCb.disabled = true;
+        if (fsWrap) {
+          fsWrap.classList.add('is-disabled');
+          fsWrap.classList.remove('is-youtube');
+        }
+      } else {
+        fsCb.disabled = false;
+        if (fsWrap) fsWrap.classList.remove('is-disabled');
+        const isYT = isYouTubeUrl(urlVal);
+        if (isYT) {
+          if (!userToggledFastScan) fsCb.checked = true;
+          if (fsWrap) fsWrap.classList.add('is-youtube');
+        } else {
+          if (fsWrap) fsWrap.classList.remove('is-youtube');
+          if (!userToggledFastScan && urlVal.length > 0) {
+            fsCb.checked = false;
+          } else if (!userToggledFastScan && urlVal.length === 0) {
+            fsCb.checked = true;
+          }
+        }
+      }
+    }
+
+    function setIngestMode(mode) {
+      const sourceType = document.getElementById('source_type');
+      const urlBox = document.getElementById('url-box');
+      const fileBox = document.getElementById('file-box');
+      const modeUrl = document.getElementById('mode-url');
+      const modeFile = document.getElementById('mode-file');
+      const urlInput = document.getElementById('url-input');
+
+      sourceType.value = mode;
+
+      if (mode === 'url') {
+        if (urlBox) urlBox.style.display = 'flex';
+        if (fileBox) fileBox.style.display = 'none';
+        if (modeUrl) {
+          modeUrl.classList.add('active');
+          modeUrl.setAttribute('aria-pressed', 'true');
+        }
+        if (modeFile) {
+          modeFile.classList.remove('active');
+          modeFile.setAttribute('aria-pressed', 'false');
+        }
+        if (urlInput) {
+          urlInput.setAttribute('required', 'true');
+          urlInput.focus();
+        }
+      } else {
+        if (urlBox) urlBox.style.display = 'none';
+        if (fileBox) fileBox.style.display = 'flex';
+        if (modeUrl) {
+          modeUrl.classList.remove('active');
+          modeUrl.setAttribute('aria-pressed', 'false');
+        }
+        if (modeFile) {
+          modeFile.classList.add('active');
+          modeFile.setAttribute('aria-pressed', 'true');
+        }
+        if (urlInput) {
+          urlInput.removeAttribute('required');
+        }
+      }
+      updateFastScanState();
+    }
+
+    function onUrlInput(el) {
+      const val = (el.value || '').trim();
+      if (val.startsWith('http://') || val.startsWith('https://')) {
+        setIngestMode('url');
+      }
+      updateFastScanState();
+    }
+
+    function onUrlPaste(e) {
+      setTimeout(() => {
+        const input = document.getElementById('url-input');
+        if (input) onUrlInput(input);
+      }, 10);
+    }
+
+    function handleFileSelected(file) {
+      if (!file) return;
+      const nameEl = document.getElementById('file-display-name');
+      const sizeEl = document.getElementById('file-display-size');
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      if (nameEl) nameEl.textContent = file.name;
+      if (sizeEl) sizeEl.textContent = '(' + sizeMb + ' MB)';
+      setIngestMode('file');
+    }
+
+    function onFileInputChange(input) {
       if (input.files && input.files[0]) {
-        const file = input.files[0];
-        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-        document.getElementById('dropzone-label').innerHTML = `<b>${file.name}</b> (${sizeMb} MB)`;
+        handleFileSelected(input.files[0]);
       }
     }
 
-    const dropzone = document.getElementById('dropzone');
-    if (dropzone) {
-      ['dragenter', 'dragover'].forEach(e => {
-        dropzone.addEventListener(e, (evt) => { evt.preventDefault(); });
-      });
-      ['dragleave', 'drop'].forEach(e => {
-        dropzone.addEventListener(e, (evt) => { evt.preventDefault(); });
-      });
-      dropzone.addEventListener('drop', (evt) => {
-        const files = evt.dataTransfer.files;
-        if (files && files.length > 0) {
-          const fi = document.getElementById('file-input');
-          fi.files = files;
-          fileSelected(fi);
-        }
-      });
-      dropzone.addEventListener('keydown', (evt) => {
-        if (evt.key === 'Enter' || evt.key === ' ') {
-          evt.preventDefault();
-          document.getElementById('file-input').click();
-        }
-      });
+    function clearSelectedFile() {
+      const fileInput = document.getElementById('file-input');
+      if (fileInput) fileInput.value = '';
+      const nameEl = document.getElementById('file-display-name');
+      const sizeEl = document.getElementById('file-display-size');
+      if (nameEl) nameEl.textContent = 'Belum ada file dipilih';
+      if (sizeEl) sizeEl.textContent = '';
+      setIngestMode('url');
     }
 
-    const form = document.getElementById('job-form');
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    function loadSampleUrl() {
+      setIngestMode('url');
+      const urlInput = document.getElementById('url-input');
+      if (urlInput) {
+        urlInput.value = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
+        urlInput.focus();
+      }
+      updateFastScanState();
       const msg = document.getElementById('form-msg');
-      const btn = document.getElementById('btn-submit');
-      const btnFile = document.getElementById('btn-submit-file');
-      msg.style.color = 'var(--text-2)';
-      msg.textContent = 'Memproses video...';
-      if (btn) btn.disabled = true;
-      if (btnFile) btnFile.disabled = true;
-      const fd = new FormData(form);
-      try {
-        const res = await fetch('/api/jobs', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Gagal membuat job');
-        msg.style.color = 'var(--accent)';
-        msg.textContent = 'Job dibuat. Membuka studio klip...';
-        setTimeout(() => location.href = '/jobs/' + data.job_id, 400);
-      } catch (err) {
-        msg.style.color = 'var(--danger)';
-        msg.textContent = err.message;
-        if (btn) btn.disabled = false;
-        if (btnFile) btnFile.disabled = false;
+      if (msg) {
+        msg.style.color = 'var(--text-2)';
+        msg.textContent = 'Contoh URL dimuat. Klik "Buat klip" untuk memulai.';
       }
-    });
+    }
 
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) { entry.target.classList.add('in'); io.unobserve(entry.target); }
+    function onAutoRenderChange(cb) {
+      const target = document.getElementById('auto_render');
+      if (target) target.value = cb.checked ? 'true' : 'false';
+    }
+
+    // Drag and drop handler on entire ingest bar
+    const ingestPanel = document.getElementById('cockpit-ingest-panel');
+    if (ingestPanel) {
+      ['dragenter', 'dragover'].forEach(name => {
+        ingestPanel.addEventListener(name, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          ingestPanel.classList.add('dragover');
+        });
       });
-    }, { threshold: 0.12 });
-    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+      ['dragleave', 'drop'].forEach(name => {
+        ingestPanel.addEventListener(name, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          ingestPanel.classList.remove('dragover');
+        });
+      });
+      ingestPanel.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        if (dt && dt.files && dt.files.length > 0) {
+          const fi = document.getElementById('file-input');
+          if (fi) {
+            fi.files = dt.files;
+            handleFileSelected(dt.files[0]);
+          }
+        }
+      });
+    }
+
+    // Form submit logic
+    const form = document.getElementById('job-form');
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById('form-msg');
+        const btn = document.getElementById('btn-submit');
+        const sourceType = document.getElementById('source_type').value;
+
+        if (sourceType === 'url') {
+          const urlVal = (document.getElementById('url-input').value || '').trim();
+          if (!urlVal) {
+            msg.style.color = 'var(--danger)';
+            msg.textContent = 'Tempel URL video terlebih dahulu.';
+            document.getElementById('url-input').focus();
+            return;
+          }
+        } else {
+          const fi = document.getElementById('file-input');
+          if (!fi.files || fi.files.length === 0) {
+            msg.style.color = 'var(--danger)';
+            msg.textContent = 'Pilih file video terlebih dahulu.';
+            return;
+          }
+        }
+
+        msg.style.color = 'var(--text-2)';
+        msg.textContent = 'Memproses video...';
+        if (btn) btn.disabled = true;
+
+        const fd = new FormData(form);
+        if (sourceType === 'url') {
+          fd.delete('file');
+        }
+        const fsCb = document.getElementById('fast_scan');
+        fd.set('fast_scan', (fsCb && fsCb.checked && !fsCb.disabled) ? '1' : '0');
+
+        try {
+          const res = await fetch('/api/jobs', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Gagal membuat job');
+          msg.style.color = 'var(--accent)';
+          msg.textContent = 'Job dibuat. Membuka studio klip...';
+          setTimeout(() => { location.href = '/jobs/' + data.job_id; }, 400);
+        } catch (err) {
+          msg.style.color = 'var(--danger)';
+          msg.textContent = err.message || 'Terjadi kesalahan sistem';
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    // Empty state interactive checklists
+    function focusIngestInput() {
+      setIngestMode('url');
+      const input = document.getElementById('url-input');
+      if (input) {
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        input.focus();
+      }
+    }
+    function focusPresetSelect() {
+      const sel = document.getElementById('preset_id');
+      if (sel) {
+        sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        sel.focus();
+      }
+    }
+    function focusSubmitBtn() {
+      const btn = document.getElementById('btn-submit');
+      if (btn) {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        btn.focus();
+      }
+    }
+
+    // Active Queue & Recent Projects Logic
+    let queuePollTimer = null;
+    let hasAutoFocused = false;
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatStageText(stage, status) {
+      if (!stage) return status === 'running' ? 'Memproses' : 'Menunggu';
+      const map = {
+        'queued': 'Dalam antrean',
+        'downloading': 'Mengunduh',
+        'transcribing': 'Transkripsi audio',
+        'curating': 'Kurasi momen',
+        'clipping': 'Memotong klip',
+        'rendering': 'Merender klip',
+        'done': 'Selesai',
+        'failed': 'Gagal',
+        'canceled': 'Dibatalkan'
+      };
+      return map[stage.toLowerCase()] || stage;
+    }
+
+    function formatRelativeDate(ts) {
+      if (!ts) return '';
+      const now = Date.now() / 1000;
+      const diff = Math.max(0, now - parseFloat(ts));
+      if (diff < 60) return 'Baru saja';
+      if (diff < 3600) return Math.floor(diff / 60) + ' mnt lalu';
+      if (diff < 86400) return Math.floor(diff / 3600) + ' jam lalu';
+      if (diff < 604800) return Math.floor(diff / 86400) + ' hari lalu';
+      const d = new Date(parseFloat(ts) * 1000);
+      return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    }
+
+    function renderActiveQueue(activeJobs) {
+      const strip = document.getElementById('active-queue-strip');
+      const countEl = document.getElementById('queue-count');
+      const container = document.getElementById('queue-items-container');
+
+      if (!activeJobs || activeJobs.length === 0) {
+        if (strip) strip.style.display = 'none';
+        return;
+      }
+
+      if (countEl) countEl.textContent = String(activeJobs.length);
+      if (strip) strip.style.display = 'block';
+
+      if (container) {
+        container.innerHTML = activeJobs.map(job => {
+          const pct = Math.round((job.progress || 0) * 100);
+          const stageName = formatStageText(job.stage, job.status);
+          const title = job.source_name || job.id.substring(0, 8);
+          const statusClass = job.status === 'running' ? 'running' : 'queued';
+          const statusText = job.status === 'running' ? 'Memproses' : 'Menunggu';
+
+          return `
+            <div class="queue-item" id="queue-card-${escapeHtml(job.id)}">
+              <div class="queue-meta">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span class="pill pill-${statusClass}">${statusText}</span>
+                  <span class="queue-name" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <div class="progress" style="flex: 1; max-width: 220px;" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="bar" style="width: ${pct}%;"></div>
+                  </div>
+                  <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-2); min-width: 32px;">${pct}%</span>
+                  <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-3); text-transform: capitalize;">${escapeHtml(stageName)}</span>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <a href="/jobs/${escapeHtml(job.id)}" class="btn btn-sm btn-secondary">Buka</a>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="cancelJob('${escapeHtml(job.id)}', this)">Batalkan</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderRecentProjects(jobs) {
+      const section = document.getElementById('recent-projects-section');
+      const emptyState = document.getElementById('cockpit-empty-state');
+      const grid = document.getElementById('projects-grid');
+
+      if (!jobs || jobs.length === 0) {
+        if (section) section.style.display = 'none';
+        if (emptyState) emptyState.style.display = 'block';
+        return;
+      }
+
+      if (emptyState) emptyState.style.display = 'none';
+      if (section) section.style.display = 'block';
+
+      const recentJobs = jobs.slice(0, 12);
+      if (grid) {
+        grid.innerHTML = recentJobs.map(j => {
+          const title = j.source_name || j.id.substring(0, 8);
+          const dateStr = formatRelativeDate(j.created_at);
+          const clipText = (j.clip_count > 0)
+            ? (j.rendered_count || 0) + '/' + j.clip_count + ' klip siap'
+            : '0 klip';
+
+          let statusLabel = 'Menunggu';
+          let statusClass = 'queued';
+          if (j.status === 'done') { statusLabel = 'Selesai'; statusClass = 'done'; }
+          else if (j.status === 'running') { statusLabel = 'Memproses'; statusClass = 'running'; }
+          else if (j.status === 'failed') { statusLabel = 'Gagal'; statusClass = 'failed'; }
+          else if (j.status === 'canceled') { statusLabel = 'Dibatalkan'; statusClass = 'canceled'; }
+
+          const posterHtml = j.poster_url
+            ? `<img src="${escapeHtml(j.poster_url)}" alt="" loading="lazy" />`
+            : `<div class="poster-ph">
+                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+                 <span>9:16 Vertikal</span>
+               </div>`;
+
+          return `
+            <a href="/jobs/${escapeHtml(j.id)}" class="project-card" aria-label="Buka proyek ${escapeHtml(title)}">
+              <div class="poster-box">
+                ${posterHtml}
+                <span class="pill pill-${statusClass} project-badge">${statusLabel}</span>
+              </div>
+              <div class="project-info">
+                <h3 class="project-title" title="${escapeHtml(title)}">${escapeHtml(title)}</h3>
+                <div class="project-sub">
+                  <span>${escapeHtml(clipText)}</span>
+                  <span>${escapeHtml(dateStr)}</span>
+                </div>
+              </div>
+            </a>
+          `;
+        }).join('');
+      }
+    }
+
+    async function fetchJobs() {
+      if (queuePollTimer) {
+        clearTimeout(queuePollTimer);
+        queuePollTimer = null;
+      }
+
+      try {
+        const res = await fetch('/api/jobs');
+        if (!res.ok) return;
+        const jobs = await res.json();
+
+        const activeJobs = jobs.filter(j => j.status === 'queued' || j.status === 'running');
+        renderActiveQueue(activeJobs);
+        renderRecentProjects(jobs);
+
+        if (jobs.length === 0 && !hasAutoFocused) {
+          const urlInput = document.getElementById('url-input');
+          if (urlInput) urlInput.focus();
+          hasAutoFocused = true;
+        }
+
+        // Poll every 5s ONLY if there are active jobs
+        if (activeJobs.length > 0) {
+          queuePollTimer = setTimeout(fetchJobs, 5000);
+        }
+      } catch (err) {
+        // Silent error
+      }
+    }
+
+    async function cancelJob(jobId, btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const res = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || 'Gagal membatalkan job');
+        }
+        fetchJobs();
+      } catch (err) {
+        alert(err.message || 'Gagal membatalkan');
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
+    async function loadPresetsAndCampaigns() {
+      try {
+        const pRes = await fetch('/api/presets');
+        if (pRes.ok) {
+          const presets = await pRes.json();
+          const pSelect = document.getElementById('preset_id');
+          if (pSelect && presets && presets.length > 0) {
+            const curVal = pSelect.value;
+            pSelect.innerHTML = '<option value="default">Preset: Default</option>';
+            presets.forEach(p => {
+              if (p.id !== 'default') {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.name || p.id;
+                if (p.id === curVal) opt.selected = true;
+                pSelect.appendChild(opt);
+              }
+            });
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const cRes = await fetch('/api/campaigns');
+        if (cRes.ok) {
+          const campaigns = await cRes.json();
+          const cSelect = document.getElementById('campaign_id');
+          if (cSelect && campaigns && campaigns.length > 0) {
+            cSelect.innerHTML = '<option value="none">Tanpa Campaign</option>';
+            campaigns.forEach(c => {
+              const opt = document.createElement('option');
+              opt.value = c.id;
+              opt.textContent = c.name || c.id;
+              cSelect.appendChild(opt);
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
+    // Backward compatibility helper
+    function setTab(type) {
+      setIngestMode(type);
+    }
+    function fileSelected(input) {
+      onFileInputChange(input);
+    }
+
+    // Initialize workspace
+    fetchJobs();
+    loadPresetsAndCampaigns();
+    updateFastScanState();
+    initSysHealth();
+
+    function initSysHealth() {
+      const el = document.getElementById('sys-health');
+      if (!el) return;
+
+      let pollTimer = null;
+
+      function renderHealth(d) {
+        const llm = d && d.llm ? d.llm : {};
+        const whisper = d && d.whisper ? d.whisper : {};
+        const queue = d && d.queue ? d.queue : {};
+        const storage = d && d.storage ? d.storage : {};
+
+        const llmOk = Boolean(llm.reachable);
+        const rawModel = String(llm.model || '-').split('?')[0];
+        const llmModel = rawModel.length > 16 ? rawModel.slice(0, 15) + '…' : rawModel;
+        const llmHost = llm.base_url_host || '-';
+        const llmLat = llm.latency_ms != null ? Math.round(llm.latency_ms) + 'ms' : (llmOk ? 'ok' : 'unreachable');
+        const llmTitle = 'Host: ' + llmHost + ', Latensi: ' + llmLat;
+
+        const running = Number(queue.running || 0);
+        const queued = Number(queue.queued || 0);
+        const queueDotCls = running > 0 ? 'sys-dot-yellow' : 'sys-dot-green';
+
+        const freeBytes = Number(storage.disk_free_bytes || 0);
+        const freeGb = (freeBytes / (1024 * 1024 * 1024)).toFixed(1);
+
+        el.innerHTML = [
+          '<div class="sys-chip-row">',
+            '<span class="sys-chip" title="' + esc(llmTitle) + '">',
+              '<span class="sys-dot ' + (llmOk ? 'sys-dot-green' : 'sys-dot-red') + '" aria-hidden="true"></span>',
+              '<span class="sys-label">LLM</span>',
+              '<span class="sys-val">' + esc(llmModel) + '</span>',
+            '</span>',
+            '<span class="sys-chip" title="Model Whisper: ' + esc(whisper.model || '-') + '">',
+              '<span class="sys-dot sys-dot-green" aria-hidden="true"></span>',
+              '<span class="sys-label">Whisper</span>',
+              '<span class="sys-val">' + esc(whisper.model || '-') + '</span>',
+            '</span>',
+          '</div>',
+          '<div class="sys-chip-row">',
+            '<span class="sys-chip" title="Antrean: ' + queued + ' menunggu, ' + running + ' berjalan">',
+              '<span class="sys-dot ' + queueDotCls + '" aria-hidden="true"></span>',
+              '<span class="sys-label">Antrean</span>',
+              '<span class="sys-val">' + queued + '/' + running + '</span>',
+            '</span>',
+            '<span class="sys-chip" title="Sisa ruang disk">',
+              '<span class="sys-dot sys-dot-green" aria-hidden="true"></span>',
+              '<span class="sys-label">Disk</span>',
+              '<span class="sys-val">' + freeGb + ' GB</span>',
+            '</span>',
+          '</div>'
+        ].join('');
+      }
+
+      function renderError() {
+        el.innerHTML = [
+          '<div class="sys-chip-row">',
+            '<span class="sys-chip" title="Gagal memuat status sistem">',
+              '<span class="sys-dot sys-dot-gray" aria-hidden="true"></span>',
+              '<span class="sys-label">Sistem</span>',
+              '<span class="sys-val">tidak tersedia</span>',
+            '</span>',
+          '</div>'
+        ].join('');
+      }
+
+      function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, function(c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      async function fetchHealth() {
+        try {
+          const res = await fetch('/api/system/health');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const d = await res.json();
+          renderHealth(d);
+        } catch (_) {
+          renderError();
+        }
+      }
+
+      function schedulePoll() {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(function() {
+          if (!document.hidden) {
+            fetchHealth();
+          }
+        }, 60000);
+      }
+
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) {
+          fetchHealth();
+        }
+      });
+
+      fetchHealth();
+      schedulePoll();
+    }
   </script>
 </body>
 </html>

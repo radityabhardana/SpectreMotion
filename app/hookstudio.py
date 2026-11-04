@@ -50,16 +50,30 @@ def write_template(data: dict) -> None:
 
 
 def _auth(request: Request) -> None:
-    if not config.APP_TOKEN:
+    """Allow a logged-in session user OR the legacy APP_TOKEN.
+
+    Personal/open mode (no APP_TOKEN and no users) stays open, matching the rest
+    of the app. Keeps APP_TOKEN working for backwards compatibility.
+    """
+    from app import auth
+
+    if config.personal_mode():
         return
-    token = request.cookies.get("app_token") or request.headers.get("X-App-Token", "")
-    if token != config.APP_TOKEN:
-        raise HTTPException(401, "Unauthorized")
+    if config.APP_TOKEN:
+        token = request.cookies.get("app_token") or request.headers.get("X-App-Token", "")
+        if token == config.APP_TOKEN:
+            return
+    session = request.cookies.get("session") or request.headers.get("X-Session", "")
+    if session and auth.resolve_session(session) is not None:
+        return
+    if not config.APP_TOKEN and auth.count_users() == 0:
+        return
+    raise HTTPException(401, "Unauthorized")
 
 
 @router.get("/hook-studio")
 def studio_page():
-    return RedirectResponse(url="/", status_code=302)
+    return RedirectResponse(url="/studio", status_code=302)
 
 
 @router.get("/api/template")

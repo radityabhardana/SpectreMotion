@@ -36,10 +36,24 @@ def test_filter_chain_vertical_static():
     assert "[v]" in chain
 
 
-def test_filter_chain_horizontal_blur_fallback():
+def test_filter_chain_horizontal_background_mode():
+    info = VideoInfo(duration=5, width=1920, height=1080, has_audio=True)
+    chain = renderer.build_filter_chain(info, "'x.ass'", layout_mode="background")
+    assert "boxblur" in chain  # blurred-background letterbox
+
+
+def test_filter_chain_landscape_letterbox():
+    info = VideoInfo(duration=5, width=1920, height=1080, has_audio=True)
+    chain = renderer.build_filter_chain(info, "'x.ass'", layout_mode="landscape")
+    assert "pad=1080:1920" in chain
+    assert "force_original_aspect_ratio=decrease" in chain
+
+
+def test_filter_chain_portrait_default_crops():
     info = VideoInfo(duration=5, width=1920, height=1080, has_audio=True)
     chain = renderer.build_filter_chain(info, "'x.ass'")
-    assert "boxblur" in chain  # blurred-background letterbox
+    assert "crop=1080:1920" in chain
+    assert "boxblur" not in chain
 
 
 def test_filter_chain_face_expr_uses_crop_x():

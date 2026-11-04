@@ -42,6 +42,7 @@ def render_clip_job(job: "storage.Job") -> None:
     payload = settings.get("payload") or {}
     clip_id = settings.get("clip_id") or payload.get("clip_id") or ""
     parent_job_id = settings.get("job_id") or payload.get("job_id") or ""
+    token = cancel_mod.get_token(job.id)
 
     def emit(stage: str, pct: float, msg: str = "") -> None:
         storage.update_job(job.id, stage=stage, progress=pct, message=msg)
@@ -57,24 +58,13 @@ def render_clip_job(job: "storage.Job") -> None:
         if clip is None or parent is None:
             raise PipelineError("Klip atau job induk tidak ditemukan")
 
-        # Ensure source video is available; recover/download if needed
-        source = Path(parent.source_path) if parent.source_path else None
-        if not source or not source.is_file():
-            if parent.source_url:
-                emit("download", 0.08, "Mengunduh sumber video untuk rendering klip...")
-                temp_work = config.WORK_DIR / f"recover_{job.id}"
-                temp_work.mkdir(parents=True, exist_ok=True)
-                try:
-                    temp_source = _download_source(parent.source_url, temp_work)
-                    perm_dest = config.UPLOAD_DIR / f"{parent.id}_source{temp_source.suffix or '.mp4'}"
-                    perm_dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(temp_source, perm_dest)
-                    source = perm_dest
-                    storage.update_job(parent.id, source_path=str(perm_dest))
-                finally:
-                    shutil.rmtree(temp_work, ignore_errors=True)
-            else:
-                raise PipelineError(f"File sumber video tidak ditemukan: {parent.source_path or '(kosong)'}")
+        # Full source when available, else a cached/downloaded segment.
+        from app import clipsource
+        try:
+            source = clipsource.ensure_clip_source(clip)
+        except ValueError as exc:
+            raise PipelineError(str(exc)) from exc
+        offset = clipsource.clip_time_offset(clip)
 
         emit("transcribe", 0.2, "Menyiapkan transkrip...")
         transcriber = registry.get_transcriber()
@@ -82,9 +72,14 @@ def render_clip_job(job: "storage.Job") -> None:
         work_dir.mkdir(parents=True, exist_ok=True)
         out_path: Optional[Path] = None
         try:
-            transcript = transcriber.transcribe(str(source), str(work_dir))
-            info = renderer.probe_video(source)
+            transcript = transcriber.transcribe(str(source), str(work_dir), token=token)
+            info = renderer.probe_video(source, token=token)
             template = _load_template(parent.template_path) or {}
+
+            # Restore per-clip word edits saved via PATCH (used unless the render
+            # payload carries a fresh subtitle.words_override, which merges later).
+            if clip.words_override:
+                template.setdefault("subtitle", {})["words_override"] = clip.words_override
 
             effective_hook = clip.hook
             # Apply 2short.ai custom style overrides if provided in job settings or payload
@@ -114,14 +109,32 @@ def render_clip_job(job: "storage.Job") -> None:
                         except Exception:
                             pass
 
-                # Apply hook style overrides (font_size, font_color, highlight_color, box, box_radius, stroke_w, etc.)
-                hook_overrides = style_overrides.get("hook") or {}
+                # Apply hook style overrides (font, colors, box, stroke, position)
+                hook_overrides = dict(style_overrides.get("hook") or {})
                 if hook_overrides:
+                    box_hex = hook_overrides.pop("box_color", None)
+                    box_op = hook_overrides.pop("box_opacity", None)
+                    if box_hex:
+                        hook_overrides["box_color"] = (
+                            f"{box_hex}@{float(box_op)}" if box_op is not None else box_hex
+                        )
+                    shadow = hook_overrides.pop("shadow", None)
+                    if shadow is not None:
+                        hook_overrides["shadow_x"] = hook_overrides["shadow_y"] = int(shadow)
+                    y_pct = hook_overrides.pop("y_percent", None)
+                    if y_pct is not None:
+                        hook_overrides["y"] = f"h*{int(y_pct)}/100"
                     template["hook"] = {**(template.get("hook") or {}), **hook_overrides}
 
                 # Apply subtitle overrides (font, size, colors, splitting, position)
-                sub_overrides = style_overrides.get("subtitle") or {}
+                sub_overrides = dict(style_overrides.get("subtitle") or {})
                 if sub_overrides:
+                    box_hex = sub_overrides.pop("box_color", None)
+                    box_op = sub_overrides.pop("box_opacity", None)
+                    if box_hex:
+                        sub_overrides["box_color"] = (
+                            f"{box_hex}@{float(box_op)}" if box_op is not None else box_hex
+                        )
                     template["subtitle"] = {**(template.get("subtitle") or {}), **sub_overrides}
 
                 # Map helper position to margin_v if present
@@ -146,16 +159,21 @@ def render_clip_job(job: "storage.Job") -> None:
             out_path = config.OUTPUT_DIR / f"{parent.id}_clip{clip.idx + 1}.mp4"
             renderer.render_clip(
                 source, transcript.segments,
-                start=clip.start_s, end=clip.end_s,
+                start=clip.start_s - offset, end=clip.end_s - offset,
                 out_path=out_path, work_dir=work_dir,
                 hook_text=effective_hook, info=info, template=template,
+                audio=style_overrides.get("audio") if style_overrides else None,
                 subtitle_mode=(template or {}).get("subtitle", {}).get("mode", "karaoke"),
+                token=token,
             )
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
 
         storage.update_clip(clip.id, output_path=str(out_path), rendered=True,
                             status="rendered")
+        # Persist the style actually used so "Ubah gaya" restores this state.
+        if style_overrides:
+            storage.update_clip(clip.id, style_overrides=style_overrides)
         emit("done", 1.0, "Klip selesai")
         storage.update_job(job.id, status=storage.JOB_DONE, stage="done", progress=1.0)
         if parent_job_id:
@@ -195,6 +213,7 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
 
     events = registry.get_events()
     channel = job.id
+    token = cancel_mod.get_token(job.id)
 
     def emit(stage: str, pct: float, message: str = "") -> None:
         token = cancel_mod.get_token(job.id)
@@ -210,28 +229,52 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
     work_dir = config.WORK_DIR / job.id
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    source = Path(job.source_path)
+    source = Path(job.source_path) if job.source_path else None
+    info = None
+    ingest_mode = "download"
     try:
         events.publish(channel, {"type": "job.started", "job_id": job.id})
 
-        if job.source_type == "url":
-            emit("download", 0.05, "Mengunduh sumber...")
-            downloaded = _download_source(job.source_url, work_dir)
-            perm_dest = config.UPLOAD_DIR / f"{job.id}_source{downloaded.suffix or '.mp4'}"
-            perm_dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(downloaded, perm_dest)
-            source = perm_dest
-            storage.update_job(job.id, source_path=str(perm_dest))
+        transcript = None
+        if _fast_scan_enabled(job):
+            emit("captions", 0.05, "Mengambil subtitle YouTube...")
+            try:
+                from app.ingest import youtube
+                captions = youtube.fetch_youtube_captions(job.source_url, work_dir)
+                cues = youtube.parse_vtt(captions or "")
+                if cues:
+                    transcript = youtube.captions_to_transcript(cues)
+                    ingest_mode = "captions"
+                    _mark_ingest_mode(job, "captions")
+                    log.info("[job %s] fast scan: %d cue caption",
+                             job.id[:8], len(cues))
+                else:
+                    log.warning("[job %s] caption kosong; fallback unduh penuh", job.id[:8])
+            except Exception as exc:  # noqa: BLE001 — captions are best-effort
+                log.warning("[job %s] fast scan gagal; fallback unduh penuh: %s",
+                            job.id[:8], exc)
 
-        if not source.is_file():
-            raise PipelineError(f"File sumber tidak ditemukan: {source}")
+        if transcript is None:
+            if job.source_type == "url":
+                emit("download", 0.05, "Mengunduh sumber...")
+                downloaded = _download_source(job.source_url, work_dir)
+                perm_dest = config.UPLOAD_DIR / f"{job.id}_source{downloaded.suffix or '.mp4'}"
+                perm_dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(downloaded, perm_dest)
+                source = perm_dest
+                storage.update_job(job.id, source_path=str(perm_dest))
 
-        emit("probe", 0.12, "Membaca metadata video...")
-        info = renderer.probe_video(source)
+            if source is None or not source.is_file():
+                raise PipelineError(f"File sumber tidak ditemukan: {source}")
 
-        emit("transcribe", 0.20, "Transkripsi audio (bisa lama)...")
-        transcriber = registry.get_transcriber()
-        transcript = transcriber.transcribe(str(source), str(work_dir))
+            emit("probe", 0.12, "Membaca metadata video...")
+            info = renderer.probe_video(source, token=token)
+
+            emit("transcribe", 0.20, "Transkripsi audio (bisa lama)...")
+            transcriber = registry.get_transcriber()
+            transcript = transcriber.transcribe(str(source), str(work_dir), token=token)
+            if job.source_type == "url":
+                _mark_ingest_mode(job, "download")
 
         profile = campaign_mod.load_profile(job.campaign_id)
         rules_text = analyzer.build_campaign_rules_text(profile.raw if profile else None)
@@ -261,7 +304,9 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
         storage.replace_clips(job.id, clips)
         # Check if auto_render is requested (default False for 2short.ai style fast analysis)
         auto_render = bool((job.settings or {}).get("auto_render", True))
-        if not auto_render:
+        # Captions mode never downloaded the video: finish with the catalog and
+        # let each clip pull its own segment lazily on preview/render.
+        if ingest_mode == "captions" or not auto_render:
             emit("done", 1.0, f"{len(clips)} momen viral siap diedit & dirender!")
             storage.update_job(job.id, status=storage.JOB_DONE, stage="done",
                                progress=1.0, message=f"{len(clips)} momen viral siap diedit & dirender!")
@@ -273,6 +318,8 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
             return
 
         # Render the top N clips.
+        if source is None or not source.is_file():
+            raise PipelineError("File sumber video tidak ditemukan untuk render")
         template = _load_template(job.template_path)
         to_render = clips[: config.MAX_CLIPS]
         total = max(1, len(to_render))
@@ -287,6 +334,7 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
                 out_path=out_path, work_dir=work_dir,
                 hook_text=clip.hook, info=info, template=template,
                 subtitle_mode=(template or {}).get("subtitle", {}).get("mode", "karaoke"),
+                token=token,
             )
             storage.update_clip(clip.id, output_path=str(out_path), rendered=True,
                                 status="rendered")
@@ -315,6 +363,25 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
                                  "message": str(exc)})
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+
+
+def _fast_scan_enabled(job: storage.Job) -> bool:
+    """Captions-first ingest for YouTube URLs (opt-out via settings.fast_scan)."""
+    if job.source_type != "url" or job.source_path or not job.source_url:
+        return False
+    if not (job.settings or {}).get("fast_scan", config.FAST_SCAN_DEFAULT):
+        return False
+    from app.ingest import urls
+    return urls.is_youtube_url(job.source_url)
+
+
+def _mark_ingest_mode(job: storage.Job, mode: str) -> None:
+    settings = dict(job.settings or {})
+    if settings.get("ingest_mode") == mode:
+        return
+    settings["ingest_mode"] = mode
+    job.settings = settings
+    storage.update_job(job.id, settings=settings)
 
 
 def _download_source(url: str, work_dir: Path) -> Path:

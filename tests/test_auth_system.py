@@ -39,7 +39,7 @@ def test_register_first_user_admin_and_auto_login():
     }, follow_redirects=False)
 
     assert res.status_code == 303
-    assert res.headers["location"] == "/"
+    assert res.headers["location"] == "/studio"
     assert "session" in res.cookies
 
     # Verify user in database
@@ -58,7 +58,8 @@ def test_register_first_user_admin_and_auto_login():
     assert data["is_admin"] is True
 
 
-def test_register_second_user_is_regular_member():
+def test_register_second_user_is_regular_member(monkeypatch):
+    monkeypatch.setenv("SPECTRE_ALLOW_REGISTER", "1")
     auth.create_user("firstadmin", "pass1234", is_admin=True)
 
     res = client.post("/register", data={
@@ -74,7 +75,8 @@ def test_register_second_user_is_regular_member():
     assert user2.is_admin is False
 
 
-def test_register_validation_errors():
+def test_register_validation_errors(monkeypatch):
+    monkeypatch.setenv("SPECTRE_ALLOW_REGISTER", "1")
     # Empty username
     r1 = client.post("/register", data={
         "username": "   ",
@@ -163,7 +165,7 @@ def test_already_logged_in_redirects_from_login_page():
 
     res = client.get("/login", follow_redirects=False)
     assert res.status_code == 303
-    assert res.headers["location"] == "/"
+    assert res.headers["location"] == "/studio"
 
 
 def test_topbar_displays_user_chip_when_logged_in():
@@ -171,7 +173,7 @@ def test_topbar_displays_user_chip_when_logged_in():
     token = auth.create_session(user.id)
     client.cookies.set("session", token)
 
-    res_index = client.get("/")
+    res_index = client.get("/studio")
     assert res_index.status_code == 200
     assert "creator_alpha" in res_index.text
     assert "Admin" in res_index.text

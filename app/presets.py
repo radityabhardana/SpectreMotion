@@ -106,6 +106,43 @@ PRESETS: dict[str, dict] = {
 }
 
 
+# Render-payload v2 key names (mirrors app/pipeline.py + _validate_style_overrides
+# in app/web.py). Only these are forwarded so a 1-click Brand Kit is always valid.
+_STYLE_KEYS = {
+    "hook": {
+        "font_size", "font_color", "highlight_color", "font_name", "box",
+        "box_color", "box_opacity", "box_radius", "box_border_w", "stroke_w",
+        "stroke_color", "shadow", "shadow_color", "letter_spacing", "rotate",
+        "max_lines", "y_percent", "display_seconds",
+    },
+    "subtitle": {
+        "subtitles_enabled", "mode", "font_name", "font_weight", "font_size",
+        "font_color", "highlight_color", "highlight_type", "transition",
+        "splitting", "words_per_phrase", "word_reveal", "outline_color",
+        "outline_w", "shadow", "text_transform", "box", "box_color",
+        "box_opacity", "margin_v",
+    },
+    "video": {
+        "layout_mode", "face_tracking", "dynamic_zoom", "background_blur", "pan_x",
+    },
+}
+
+
+def style_overrides_for(preset_id: str) -> dict:
+    """A preset's differences-from-default as a render-payload v2 style_overrides.
+
+    Additive and safe to POST straight to /api/clips/{id}/render: only keys the
+    v2 pipeline understands are forwarded (unknown/legacy ones are dropped).
+    """
+    preset = PRESETS.get(preset_id) or {}
+    out: dict[str, dict] = {"hook": {}, "subtitle": {}, "video": {}}
+    for group, allowed in _STYLE_KEYS.items():
+        for key, value in (preset.get(group) or {}).items():
+            if key in allowed:
+                out[group][key] = value
+    return out
+
+
 def _slug(name: str) -> str:
     raw = str(name).strip()
     # Reject path-like input outright rather than silently slugifying it: a
@@ -130,7 +167,10 @@ def deep_merge(base: dict, override: dict) -> dict:
 
 
 def list_presets() -> list[dict]:
-    return [{"id": pid, "name": preset.get("name", pid)} for pid, preset in PRESETS.items()]
+    return [
+        {"id": pid, "name": preset.get("name", pid), "style_overrides": style_overrides_for(pid)}
+        for pid, preset in PRESETS.items()
+    ]
 
 
 def get_preset(preset_id: str) -> Optional[dict]:

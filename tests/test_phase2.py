@@ -150,7 +150,11 @@ def test_resolve_font_path_returns_none_when_missing(monkeypatch):
     monkeypatch.setattr(config, "SUBTITLE_FONT_PATH", "")
     monkeypatch.setattr(renderer, "_WINDOWS_FONTS", [])
     monkeypatch.setattr(renderer, "_LINUX_FONTS", [])
-    monkeypatch.setattr(config, "REPO_ROOT", __import__("pathlib").Path("/nonexistent"))
+    # The bundled OFL fonts now exist, so hide them too for this "nothing at
+    # all" scenario.
+    from pathlib import Path
+    monkeypatch.setattr(renderer, "_FONTS_DIR", Path("/nonexistent/fonts"))
+    monkeypatch.setattr(config, "REPO_ROOT", Path("/nonexistent"))
     assert renderer.resolve_font_path() is None
 
 

@@ -25,3 +25,8 @@ Thumbs.db
 
 # yt-dlp cookies
 cookies.txt
+
+# BGM library: ignore audio files, keep the folder + docs
+assets/bgm/*
+!assets/bgm/.gitkeep
+!assets/bgm/README.md

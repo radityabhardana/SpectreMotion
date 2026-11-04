@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,49 +74,183 @@ def probe_video(path: Path, *, token=None) -> VideoInfo:
     )
 
 
+# ---- BGM library ----------------------------------------------------------
+
+BGM_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg"}
+
+
+def list_bgm_tracks(bgm_dir: Optional[Path] = None) -> list[dict]:
+    """List usable BGM files (alphabetical). Never raises: missing dir -> []."""
+    directory = Path(bgm_dir) if bgm_dir is not None else config.BGM_DIR
+    try:
+        files = [p for p in directory.iterdir()
+                 if p.is_file() and p.suffix.lower() in BGM_EXTENSIONS]
+    except OSError:
+        return []
+    files.sort(key=lambda p: p.name.lower())
+    tracks = []
+    for p in files:
+        try:
+            size = p.stat().st_size
+        except OSError:
+            size = 0
+        tracks.append({
+            "id": p.name,
+            "name": p.stem,
+            "ext": p.suffix.lower().lstrip("."),
+            "size": size,
+        })
+    return tracks
+
+
+def resolve_bgm_track(track_id) -> Optional[Path]:
+    """Resolve a track id (bare filename) to a file inside BGM_DIR, or None.
+
+    Rejects path separators/traversal so a payload can never point outside the
+    BGM folder.
+    """
+    if not track_id or not isinstance(track_id, str):
+        return None
+    name = Path(track_id).name
+    if name != track_id or Path(name).suffix.lower() not in BGM_EXTENSIONS:
+        return None
+    candidate = config.BGM_DIR / name
+    return candidate if candidate.is_file() else None
+
+
 # ---- Font resolution ------------------------------------------------------
 
-# Editor sends a font FAMILY NAME; the renderer needs a real FILE. Without this
-# map, changing the font in the UI has no effect (libass silently falls back).
+# Fonts bundled with the app (OFL). Absolute so resolution never depends on CWD.
+_FONTS_DIR = Path(__file__).resolve().parent.parent / "web" / "static" / "fonts"
+
+# Editor sends a font FAMILY NAME (+ optional weight); the renderer needs a real
+# FILE. Without this map, changing the font in the UI has no effect (libass
+# silently falls back). Each family lists candidate files per weight variant.
 _FONT_FILE_MAP = {
-    "arial bold": ["C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
-    "arial": ["C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
-    "impact": ["C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "segoe ui bold": ["C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "segoe ui": ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "trebuchet ms bold": ["C:/Windows/Fonts/trebucbd.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "trebuchet ms": ["C:/Windows/Fonts/trebuc.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "tahoma bold": ["C:/Windows/Fonts/tahomabd.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "tahoma": ["C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "verdana bold": ["C:/Windows/Fonts/verdanab.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "montserrat extrabold": ["assets/fonts/Montserrat-ExtraBold.ttf"],
-    "dejavu sans bold": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
+    "arial": {
+        "regular": ["C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
+        "bold": ["C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
+        "black": ["C:/Windows/Fonts/ariblk.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "arial black": {
+        "black": ["C:/Windows/Fonts/ariblk.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "bold": ["C:/Windows/Fonts/arialbd.ttf"],
+        "regular": ["C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "impact": {
+        "regular": ["C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "bold": ["C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "black": ["C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "segoe ui": {
+        "regular": ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"],
+        "bold": ["C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "black": ["C:/Windows/Fonts/seguibl.ttf", "C:/Windows/Fonts/segoeuib.ttf"],
+    },
+    "trebuchet ms": {
+        "regular": ["C:/Windows/Fonts/trebuc.ttf", "C:/Windows/Fonts/arial.ttf"],
+        "bold": ["C:/Windows/Fonts/trebucbd.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "black": ["C:/Windows/Fonts/trebucbd.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "tahoma": {
+        "regular": ["C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/arial.ttf"],
+        "bold": ["C:/Windows/Fonts/tahomabd.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "black": ["C:/Windows/Fonts/tahomabd.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "verdana": {
+        "regular": ["C:/Windows/Fonts/verdana.ttf", "C:/Windows/Fonts/arial.ttf"],
+        "bold": ["C:/Windows/Fonts/verdanab.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "black": ["C:/Windows/Fonts/verdanab.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "calibri": {
+        "regular": ["C:/Windows/Fonts/calibri.ttf", "C:/Windows/Fonts/arial.ttf"],
+        "bold": ["C:/Windows/Fonts/calibrib.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+        "black": ["C:/Windows/Fonts/calibrib.ttf", "C:/Windows/Fonts/arialbd.ttf"],
+    },
+    "montserrat": {
+        "black": [str(_FONTS_DIR / "Montserrat-ExtraBold.ttf"), "assets/fonts/Montserrat-ExtraBold.ttf"],
+        "bold": [str(_FONTS_DIR / "Montserrat-ExtraBold.ttf"), "assets/fonts/Montserrat-ExtraBold.ttf"],
+        "regular": [str(_FONTS_DIR / "Montserrat-ExtraBold.ttf"), "assets/fonts/Montserrat-ExtraBold.ttf"],
+    },
+    "poppins": {
+        "black": [str(_FONTS_DIR / "Poppins-Black.ttf")],
+        "bold": [str(_FONTS_DIR / "Poppins-Black.ttf")],
+        "regular": [str(_FONTS_DIR / "Poppins-Black.ttf")],
+    },
+    "anton": {
+        "black": [str(_FONTS_DIR / "Anton-Regular.ttf")],
+        "bold": [str(_FONTS_DIR / "Anton-Regular.ttf")],
+        "regular": [str(_FONTS_DIR / "Anton-Regular.ttf")],
+    },
+    "bangers": {
+        "black": [str(_FONTS_DIR / "Bangers-Regular.ttf")],
+        "bold": [str(_FONTS_DIR / "Bangers-Regular.ttf")],
+        "regular": [str(_FONTS_DIR / "Bangers-Regular.ttf")],
+    },
+    "inter": {
+        "black": [str(_FONTS_DIR / "Inter-Bold.ttf")],
+        "bold": [str(_FONTS_DIR / "Inter-Bold.ttf")],
+        "regular": [str(_FONTS_DIR / "Inter-Bold.ttf")],
+    },
+    "plus jakarta sans": {
+        "black": [str(_FONTS_DIR / "PlusJakartaSans-ExtraBold.ttf")],
+        "bold": [str(_FONTS_DIR / "PlusJakartaSans-ExtraBold.ttf")],
+        "regular": [str(_FONTS_DIR / "PlusJakartaSans-ExtraBold.ttf")],
+    },
+    "dejavu sans": {
+        "regular": ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
+        "bold": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
+        "black": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
+    },
+}
+
+# Map weight tokens (used in a family name suffix or the font_weight field) to a
+# variant key. 2short-style text is heavy, so "bold" is the default variant.
+_WEIGHT_VARIANTS = {
+    "black": "black", "heavy": "black", "extrabold": "black", "900": "black", "800": "black",
+    "bold": "bold", "semibold": "bold", "700": "bold", "600": "bold",
+    "regular": "regular", "normal": "regular", "400": "regular", "500": "regular",
+    "300": "regular", "200": "regular", "100": "regular", "light": "regular",
 }
 
 
-def _resolve_font_by_name(font_name: Optional[str]) -> Optional[str]:
-    """Map a font family name to an existing font file."""
+def _resolve_font_by_name(font_name: Optional[str], font_weight=None) -> Optional[str]:
+    """Map a font family name (+ optional weight) to an existing font file."""
     if not font_name:
         return None
     key = font_name.strip().lower()
-    for path in _FONT_FILE_MAP.get(key, []):
-        p = Path(path) if Path(path).is_absolute() else (config.REPO_ROOT / path)
-        if p.is_file():
-            return str(p)
+    variant: Optional[str] = None
+    parts = key.split()
+    if parts and parts[-1] in _WEIGHT_VARIANTS:
+        variant = _WEIGHT_VARIANTS[parts[-1]]
+        key = " ".join(parts[:-1])
+    if variant is None and font_weight is not None:
+        variant = _WEIGHT_VARIANTS.get(str(font_weight).strip().lower())
+    variants = _FONT_FILE_MAP.get(key)
+    if not variants:
+        return None
+    # Prefer the requested weight, then bold, then regular, then black.
+    for v in (variant or "bold", "bold", "regular", "black"):
+        for path in variants.get(v, []):
+            p = Path(path) if Path(path).is_absolute() else (config.REPO_ROOT / path)
+            if p.is_file():
+                return str(p)
     return None
 
 
 def resolve_font_path(explicit: Optional[str] = None,
-                      font_name: Optional[str] = None) -> Optional[str]:
+                      font_name: Optional[str] = None,
+                      font_weight=None) -> Optional[str]:
     """Return the first existing font path.
 
-    Order: explicit path -> name-mapped file (honors the user's font choice) ->
-    configured default -> bundled -> common system fonts.
+    Order: explicit path -> name-mapped file (honors the user's font choice and
+    weight) -> configured default -> bundled -> common system fonts.
     """
     candidates = [
         explicit,
-        _resolve_font_by_name(font_name),
+        _resolve_font_by_name(font_name, font_weight),
         config.SUBTITLE_FONT_PATH,
+        str(_FONTS_DIR / "Montserrat-ExtraBold.ttf"),
         str(config.REPO_ROOT / "assets" / "fonts" / "Montserrat-ExtraBold.ttf"),
         *_WINDOWS_FONTS,
         *_LINUX_FONTS,
@@ -180,6 +315,28 @@ def _hex_to_ass_bgr(color: str) -> str:
     return f"&H00{b}{g}{r}".upper()
 
 
+def _split_color_alpha(spec) -> tuple:
+    """Split "#RRGGBB@0.55" / "#RRGGBB" into (hex, opacity|None)."""
+    spec = str(spec or "")
+    if "@" in spec:
+        color, _, alpha = spec.rpartition("@")
+        try:
+            return (color or "#000000"), float(alpha)
+        except ValueError:
+            return spec, None
+    return spec, None
+
+
+def _hex_to_ass(color: str, opacity=None) -> str:
+    """ASS colour; when opacity (0..1, 1=opaque) is given, override the AA channel."""
+    base = _hex_to_ass_bgr(color)
+    if opacity is None:
+        return base
+    a = max(0, min(255, round((1.0 - float(opacity)) * 255)))
+    # base is "&HAABBGGRR"; replace the leading AA byte, keep BBGGRR.
+    return f"&H{a:02X}{base[4:]}".upper()
+
+
 def _group_words_by_splitting(words: list, splitting: str = "20letters", words_per_phrase: int = 4) -> list[list]:
     """Group words into phrases according to 2short.ai character length or word count."""
     sp = str(splitting).lower().replace(" ", "")
@@ -242,17 +399,55 @@ def build_ass(
     words_per_phrase: int = 4,
     text_transform: str = "upper",
     box: bool = False,
+    box_color: str = "",
+    box_padding: int = -1,
     subtitles_enabled: bool = True,
     splitting: str = "20letters",
     highlight_type: str = "current",
     transition: str = "word_bounce",
     word_reveal: bool = False,
+    words_override: Optional[list] = None,
 ) -> str:
     font_name = font_name or config.SUBTITLE_FONT_NAME
+    # Per-word text edits from the editor: `words_override` is a list of
+    # {i, text} keyed by the 0-based word index WITHIN the clip window (same
+    # order as GET /api/clips/{id}/transcript). Timing is never touched.
+    _overrides: dict[int, str] = {}
+    if words_override:
+        for entry in words_override:
+            try:
+                _overrides[int(entry["i"])] = str(entry["text"])
+            except (KeyError, TypeError, ValueError):
+                continue
+    _overrides_text: dict[int, str] = {}
+    if _overrides:
+        _i = 0
+        for _seg in segments:
+            if _seg.end <= clip_start or _seg.start >= clip_end:
+                continue
+            for _w in _seg.words:
+                if _w.end <= clip_start or _w.start >= clip_end:
+                    continue
+                if _i in _overrides:
+                    _overrides_text[id(_w)] = _overrides[_i]
+                _i += 1
+
+    def _word_text(w) -> str:
+        return _overrides_text.get(id(w), getattr(w, "text", ""))
+
     def xf(t: str) -> str:
         return t.upper() if text_transform == "upper" else t
-    # BorderStyle 3 = opaque box behind text (uses OutlineColour as fill).
+    # BorderStyle 3 = opaque box behind text. libass fills that box with
+    # OutlineColour, so the user's box colour goes into OutlineColour and the
+    # Outline size becomes the box padding.
     border_style = 3 if box else 1
+    if box:
+        fill_hex, fill_alpha = _split_color_alpha(box_color or outline_color)
+        outline_ass = _hex_to_ass(fill_hex, fill_alpha)
+        outline_n = box_padding if box_padding is not None and box_padding >= 0 else outline_w
+    else:
+        outline_ass = _hex_to_ass_bgr(outline_color)
+        outline_n = outline_w
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {config.TARGET_WIDTH}
@@ -262,7 +457,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},{font_size},{_hex_to_ass_bgr(primary_color)},&H000000FF,{_hex_to_ass_bgr(outline_color)},&H64000000,-1,0,0,0,100,100,0,0,{border_style},{outline_w},{shadow},2,60,60,{margin_v},1
+Style: Default,{font_name},{font_size},{_hex_to_ass_bgr(primary_color)},&H000000FF,{outline_ass},&H64000000,-1,0,0,0,100,100,0,0,{border_style},{outline_n},{shadow},2,60,60,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -290,7 +485,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             groups = _group_words_by_splitting(seg.words, splitting=splitting, words_per_phrase=words_per_phrase)
             for phrase in groups:
                 _emit_karaoke(emit, phrase, clip_start, highlight_color, primary_color, xf,
-                              highlight_type=highlight_type, transition=transition, word_reveal=word_reveal)
+                              highlight_type=highlight_type, transition=transition,
+                              word_reveal=word_reveal, text_for=_word_text)
         elif seg.text and seg.text.strip():
             start = max(seg.start, clip_start) - clip_start
             end = min(seg.end, clip_end) - clip_start
@@ -306,14 +502,38 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str, xf=None,
                   highlight_type: str = "current", transition: str = "word_bounce",
-                  word_reveal: bool = False) -> None:
+                  word_reveal: bool = False, text_for=None) -> None:
     hi = _hex_to_ass_bgr(highlight)
     pr = _hex_to_ass_bgr(primary)
     xf = xf or (lambda t: t)
+    text_for = text_for or (lambda w: w.text)
     n = len(phrase)
 
-    # Clean transition mode
     t_mode = str(transition or "none").lower()
+    is_line = t_mode.startswith("sub")
+    # Line-level transitions scale the whole phrase: the tag is emitted once at
+    # the start of the line and applies until it is reset at the end.
+    line_prefix = line_reset = ""
+    if is_line:
+        if "slide" in t_mode:
+            line_prefix = r"{\fscy112\t(0,160,\fscy100)}"
+            line_reset = r"{\fscy100}"
+        else:
+            line_prefix = r"{\fscx112\fscy112\t(0,180,\fscx100\fscy100)}"
+            line_reset = r"{\fscx100\fscy100}"
+        anim_pop = anim_reset = ""
+    elif "bounce" in t_mode:
+        anim_pop = r"{\fscx114\fscy114\t(0,180,\fscx108\fscy108)}"
+        anim_reset = r"{\fscx100\fscy100}"
+    elif "slide" in t_mode:
+        anim_pop = r"{\fscy112\t(0,150,\fscy100)}"
+        anim_reset = r"{\fscy100}"
+    else:
+        # "none" must not animate at all.
+        anim_pop = anim_reset = ""
+
+    hl_mode = str(highlight_type or "current").lower()
+    anim_tags = anim_pop[1:-1] if anim_pop else ""
 
     for i, word in enumerate(phrase):
         w_start = max(word.start, clip_start) - clip_start
@@ -322,65 +542,104 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
         if w_end <= w_start:
             w_end = w_start + 0.15
 
-        active_raw = xf(_clean_sub_text(word.text))
-
-        # Spring pop animation on active word using ASS tags:
-        if "bounce" in t_mode:
-            anim_pop = r"{\fscx114\fscy114\t(0,180,\fscx108\fscy108)}"
-            anim_reset = r"{\fscx100\fscy100}"
-        elif "slide" in t_mode:
-            anim_pop = r"{\fscy112\t(0,150,\fscy100)}"
-            anim_reset = r"{\fscy100}"
-        else:
-            anim_pop = r"{\fscx114\fscy114}"
-            anim_reset = r"{\fscx100\fscy100}"
-
-        hl_mode = str(highlight_type or "current").lower()
+        active_raw = xf(_clean_sub_text(text_for(word)))
 
         if hl_mode == "none":
-            # No highlight color; only animation if active
+            # No highlight colour; only the active word may animate.
             parts = []
             for j, w in enumerate(phrase):
                 if word_reveal and j > i:
                     continue
-                w_txt = xf(_clean_sub_text(w.text))
+                w_txt = xf(_clean_sub_text(text_for(w)))
                 if j == i and anim_pop:
                     parts.append(f"{anim_pop}{w_txt}{anim_reset}")
                 else:
                     parts.append(w_txt)
-            line = " ".join(parts)
+            body = " ".join(parts)
 
         elif hl_mode == "upto":
-            # Up to current active word highlighted
+            # Every word up to (and including) the active one is highlighted.
             parts = []
             for j, w in enumerate(phrase):
                 if word_reveal and j > i:
                     continue
-                w_txt = xf(_clean_sub_text(w.text))
+                w_txt = xf(_clean_sub_text(text_for(w)))
                 if j < i:
                     parts.append(f"{{\\c{hi}}}{w_txt}{{\\c{pr}}}")
                 elif j == i:
                     parts.append(f"{anim_pop}{{\\c{hi}}}{w_txt}{anim_reset}{{\\c{pr}}}")
                 else:
                     parts.append(f"{{\\c{pr}}}{w_txt}")
-            line = " ".join(parts)
+            body = " ".join(parts)
 
-        else:
-            # Default "current" or "background"
-            before_words = [xf(_clean_sub_text(w.text)) for w in phrase[:i]]
-            before = " ".join(before_words)
+        elif hl_mode == "background":
+            # Filled pill behind the active word: widen its outline and paint the
+            # outline (3rd colour) with the highlight. \r restores the style, and
+            # line_prefix is re-applied so a line-level transition keeps running.
+            parts = []
+            for j, w in enumerate(phrase):
+                if word_reveal and j > i:
+                    continue
+                w_txt = xf(_clean_sub_text(text_for(w)))
+                if j == i:
+                    pill = f"{{\\bord24\\3c{hi}\\shad0{anim_tags}}}"
+                    parts.append(f"{pill}{w_txt}{{\\r}}{line_prefix}")
+                else:
+                    parts.append(w_txt)
+            body = " ".join(parts)
+
+        else:  # "current"
+            before = " ".join(xf(_clean_sub_text(text_for(w))) for w in phrase[:i])
             active = f"{anim_pop}{{\\c{hi}}}{active_raw}{anim_reset}{{\\c{pr}}}"
             if word_reveal:
-                line = (before + " " if before else "") + active
+                body = (before + " " if before else "") + active
             else:
-                after_words = [xf(_clean_sub_text(w.text)) for w in phrase[i + 1:]]
-                after = " ".join(after_words)
-                line = (before + " " if before else "") + active + (" " + after if after else "")
+                after = " ".join(xf(_clean_sub_text(text_for(w))) for w in phrase[i + 1:])
+                body = (before + " " if before else "") + active + (" " + after if after else "")
 
+        line = (line_prefix + body + line_reset) if is_line else body
         emit(w_start, w_end, line, raw=True)
 
 
 # ---- Filter chain ---------------------------------------------------------
+
+def build_audio_filter(
+    *,
+    has_source_audio: bool,
+    bgm_index: int,
+    bgm_volume: float = 0.18,
+    duck: bool = False,
+    loudnorm: str = "",
+) -> str:
+    """Build the audio side of `-filter_complex`, ending in `[aout]`.
+
+    `bgm_index` is the ffmpeg input index of the (looped) BGM file; the caller
+    maps `[aout]`. Pure string builder so it is unit-testable without ffmpeg.
+
+    - duck=False: plain `amix` of voice + BGM at `bgm_volume`.
+    - duck=True: `sidechaincompress` ducks the BGM under the voice, then amix.
+    - no source audio: BGM only (bounded by `-shortest` on the output).
+    """
+    vol = max(0.0, min(1.0, float(bgm_volume)))
+    src = f"[{bgm_index}:a]"
+    final = "[amixed]" if loudnorm else "[aout]"
+    if has_source_audio and duck:
+        graph = (
+            f"{src}volume={vol:g}[bg];"
+            f"[bg][0:a]sidechaincompress=threshold=0.05:ratio=8:attack=5:release=250[bgd];"
+            f"[0:a][bgd]amix=inputs=2:duration=first:dropout_transition=0{final}"
+        )
+    elif has_source_audio:
+        graph = (
+            f"{src}volume={vol:g}[bg];"
+            f"[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0{final}"
+        )
+    else:
+        graph = f"{src}volume={vol:g}{final}"
+    if loudnorm:
+        graph += f";[amixed]{loudnorm}[aout]"
+    return graph
+
 
 def build_filter_chain(
     info: VideoInfo,
@@ -391,11 +650,40 @@ def build_filter_chain(
     duration: float = 0.0,
     dynamic_zoom: bool = False,
     face_center_expr: Optional[str] = None,
+    background_blur: int = 20,
+    layout_mode: str = "portrait",
+    pan_x: Optional[float] = None,
 ) -> str:
     tw, th = config.TARGET_WIDTH, config.TARGET_HEIGHT
     is_vertical = info.height >= info.width
+    mode = layout_mode if layout_mode in ("background", "landscape", "portrait", "split") else "portrait"
 
-    if is_vertical:
+    if mode == "landscape":
+        # Whole source frame at its native ratio, letterboxed on a black 9:16
+        # canvas (no crop, no background fill).
+        base = (
+            f"[0:v]scale={tw}:{th}:force_original_aspect_ratio=decrease,"
+            f"pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[base]"
+        )
+    elif mode == "background":
+        # Blurred full-bleed copy of the source behind the whole frame.
+        blur = f",boxblur={int(background_blur)}:2" if background_blur and background_blur > 0 else ""
+        base = (
+            f"[0:v]scale={tw}:{th}:force_original_aspect_ratio=increase,"
+            f"crop={tw}:{th}{blur},eq=brightness=-0.08[bg];"
+            f"[0:v]scale={tw}:{th}:force_original_aspect_ratio=decrease[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]"
+        )
+    elif mode == "split" and not is_vertical:
+        # Two-speaker up/down split: left half -> top, right half -> bottom,
+        # each scaled to fill a 1080x960 band, then stacked into 1080x1920.
+        half = th // 2
+        base = (
+            f"[0:v]crop=iw/2:ih:0:0,scale={tw}:{half},setsar=1[top];"
+            f"[0:v]crop=iw/2:ih:iw/2:0,scale={tw}:{half},setsar=1[bot];"
+            f"[top][bot]vstack=inputs=2[base]"
+        )
+    elif is_vertical:
         base = (
             f"[0:v]scale={tw}:{th}:force_original_aspect_ratio=increase,"
             f"crop={tw}:{th},setsar=1[base]"
@@ -410,12 +698,18 @@ def build_filter_chain(
             f"[0:v]scale=-2:{th},setsar=1[scl];"
             f"[scl]crop={tw}:{th}:x='{crop_x}':y=0[base]"
         )
+    elif pan_x is not None:
+        # Manual horizontal pan: -1 = left edge, 0 = center, +1 = right edge.
+        ratio = (max(-1.0, min(1.0, float(pan_x))) + 1.0) / 2.0
+        crop_x = f"{ratio:.4f}*(iw-{tw})"
+        base = (
+            f"[0:v]scale=-2:{th},setsar=1[scl];"
+            f"[scl]crop={tw}:{th}:x='{crop_x}':y=0[base]"
+        )
     else:
         base = (
             f"[0:v]scale={tw}:{th}:force_original_aspect_ratio=increase,"
-            f"crop={tw}:{th},boxblur=20:2,eq=brightness=-0.08[bg];"
-            f"[0:v]scale={tw}:-2:force_original_aspect_ratio=decrease[fg];"
-            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]"
+            f"crop={tw}:{th},setsar=1[base]"
         )
 
     # Optional dynamic zoom (2short-style subtle Ken Burns) to avoid a static
@@ -468,9 +762,20 @@ def _overlay_config(template: Optional[dict], hook_text: str) -> Optional[dict]:
         "rotate": float(hook.get("rotate", 0.0)),
         "max_line_chars": int(hook.get("max_line_chars", 20)),
         "max_lines": int(hook.get("max_lines", 3)),
-        "font_path": resolve_font_path(hook.get("font_path")),
+        "font_path": resolve_font_path(hook.get("font_path"), hook.get("font_name"),
+                                       hook.get("font_weight")),
     }
     return cfg
+
+
+def _clamp_pan_x(value) -> Optional[float]:
+    """Normalize a manual pan value to [-1, 1]; None/NaN-ish input -> None."""
+    if value is None:
+        return None
+    try:
+        return max(-1.0, min(1.0, float(value)))
+    except (TypeError, ValueError):
+        return None
 
 
 def render_clip(
@@ -485,6 +790,7 @@ def render_clip(
     subtitle_mode: str = "karaoke",
     template: Optional[dict] = None,
     info: Optional[VideoInfo] = None,
+    audio: Optional[dict] = None,
     token=None,
 ) -> Path:
     if token is not None:
@@ -497,7 +803,8 @@ def render_clip(
     # honored by mapping it to a real font file; fontsdir is then derived from
     # that file so libass can always resolve it.
     sub_font_name = sub_cfg.get("font_name", config.SUBTITLE_FONT_NAME)
-    font_path = resolve_font_path(sub_cfg.get("font_path"), sub_font_name)
+    font_path = resolve_font_path(sub_cfg.get("font_path"), sub_font_name,
+                                  sub_cfg.get("font_weight"))
     fontsdir = str(Path(font_path).parent) if font_path else None
     # Use the resolved file's real internal family name for the ASS Style so
     # libass matches the exact file (falls back to the configured name).
@@ -517,11 +824,14 @@ def render_clip(
         words_per_phrase=int(sub_cfg.get("words_per_phrase", 4)),
         text_transform=sub_cfg.get("text_transform", "upper"),
         box=bool(sub_cfg.get("box", False)),
+        box_color=str(sub_cfg.get("box_color", "") or ""),
+        box_padding=int(sub_cfg.get("box_padding", -1)),
         subtitles_enabled=subtitles_enabled,
         splitting=str(sub_cfg.get("splitting", "20letters")),
         highlight_type=str(sub_cfg.get("highlight_type", "current")),
         transition=str(sub_cfg.get("transition", "word_bounce")),
         word_reveal=bool(sub_cfg.get("word_reveal", False)),
+        words_override=sub_cfg.get("words_override"),
     )
     ass_path.write_text(ass_doc, encoding="utf-8")
 
@@ -553,10 +863,26 @@ def render_clip(
         cmd += ["-loop", "1", "-t", f"{duration:.3f}", "-i", str(overlay_path)]
         overlay_index = 1
 
-    # Face-tracking reframe (horizontal sources only).
+    # Optional background music. A missing/unresolvable track is a warning, not
+    # a failure: the clip renders without BGM rather than aborting.
+    audio_cfg = audio or {}
+    bgm_index: Optional[int] = None
+    bgm_track = audio_cfg.get("bgm_track")
+    if bgm_track:
+        bgm_path = resolve_bgm_track(bgm_track)
+        if bgm_path is None:
+            log.warning("BGM '%s' tidak ditemukan, render tanpa BGM", bgm_track)
+        else:
+            # Loop short BGM so it covers the whole clip; -shortest bounds it.
+            cmd += ["-stream_loop", "-1", "-i", str(bgm_path)]
+            bgm_index = 2 if overlay_path is not None else 1
+
+    # Face-tracking reframe (horizontal sources, portrait crop only).
     face_center_expr: Optional[str] = None
     vid_cfg = (template or {}).get("video", {}) if template else {}
-    if (not (info.height >= info.width)) and bool(vid_cfg.get("face_tracking", False)):
+    layout_mode = str(vid_cfg.get("layout_mode", "portrait"))
+    if (layout_mode == "portrait" and not (info.height >= info.width)
+            and bool(vid_cfg.get("face_tracking", False))):
         try:
             from app.media.facetrack import track_faces
             ft = track_faces(source, start, end, work_dir / "ft")
@@ -566,15 +892,41 @@ def render_clip(
         except Exception as exc:  # noqa: BLE001
             log.warning("Face tracking gagal, fallback ke crop tengah: %s", exc)
 
+    # Manual horizontal pan (portrait crop only). Clamp to [-1, 1]; face
+    # tracking owns the crop window when active, so pan is ignored then.
+    pan_x = _clamp_pan_x(vid_cfg.get("pan_x"))
+    if face_center_expr or layout_mode != "portrait":
+        pan_x = None
+
     filter_chain = build_filter_chain(
         info, sub_expr, overlay_index=overlay_index,
         display_seconds=float((template or {}).get("hook", {}).get("display_seconds", 3)),
         duration=duration,
         dynamic_zoom=bool(vid_cfg.get("dynamic_zoom", False)),
         face_center_expr=face_center_expr,
+        background_blur=int(vid_cfg.get("background_blur", 20)),
+        layout_mode=layout_mode,
+        pan_x=pan_x,
     )
+
+    if bgm_index is not None:
+        bgm_volume = audio_cfg.get("bgm_volume", config.BGM_DEFAULT_VOLUME)
+        try:
+            bgm_volume = max(0.0, min(1.0, float(bgm_volume)))
+        except (TypeError, ValueError):
+            bgm_volume = config.BGM_DEFAULT_VOLUME
+        filter_chain += ";" + build_audio_filter(
+            has_source_audio=info.has_audio,
+            bgm_index=bgm_index,
+            bgm_volume=bgm_volume,
+            duck=bool(audio_cfg.get("bgm_duck", False)),
+            loudnorm=config.AUDIO_LOUDNORM_FILTER,
+        )
+
     cmd += ["-filter_complex", filter_chain, "-map", "[v]"]
-    if info.has_audio:
+    if bgm_index is not None:
+        cmd += ["-map", "[aout]"]
+    elif info.has_audio:
         if config.AUDIO_LOUDNORM_FILTER:
             cmd += ["-filter:a", config.AUDIO_LOUDNORM_FILTER]
         cmd += ["-map", "0:a?"]
@@ -583,8 +935,11 @@ def render_clip(
         "-maxrate", config.X264_MAXRATE, "-bufsize", config.X264_BUFSIZE,
         "-pix_fmt", "yuv420p",
     ]
-    if info.has_audio:
+    if info.has_audio or bgm_index is not None:
         cmd += ["-c:a", "aac", "-b:a", "128k"]
+    if bgm_index is not None:
+        # The looped BGM would otherwise run forever; bound output to the video.
+        cmd += ["-shortest"]
     cmd += ["-threads", str(config.FFMPEG_THREADS)]
 
     # Atomic output: render to a .part file, then move it into place. The
@@ -630,3 +985,121 @@ def _apply_faststart(path: Path, *, token=None) -> None:
         log.warning("faststart remux dilewati: %s", exc)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+# ---- Silence detection (trim leading/trailing dead air) -------------------
+
+_SILENCE_START_RE = re.compile(r"silence_start:\s*([0-9.]+)")
+_SILENCE_END_RE = re.compile(r"silence_end:\s*([0-9.]+)")
+
+
+def parse_silence_spans(stderr: str, *, window_start: float, window_end: float) -> list[tuple[float, float]]:
+    """Parse ffmpeg silencedetect output into (start, end) spans on the FILE
+    timeline. Timestamps are relative to the `-ss` window start, so we add
+    `window_start`. A dangling silence_start is closed at `window_end`."""
+    spans: list[tuple[float, float]] = []
+    pending: Optional[float] = None
+    length = max(0.0, window_end - window_start)
+    for line in (stderr or "").splitlines():
+        m_start = _SILENCE_START_RE.search(line)
+        if m_start:
+            pending = float(m_start.group(1))
+            continue
+        m_end = _SILENCE_END_RE.search(line)
+        if m_end and pending is not None:
+            spans.append((window_start + pending, window_start + float(m_end.group(1))))
+            pending = None
+    if pending is not None:
+        spans.append((window_start + pending, window_start + length))
+    return spans
+
+
+def detect_silence(
+    path: Path,
+    window_start: float,
+    window_end: float,
+    *,
+    noise: str = "-35dB",
+    min_d: float = 0.35,
+    token=None,
+) -> list[tuple[float, float]]:
+    """Run ffmpeg silencedetect on [window_start, window_end] of `path`.
+
+    Returns spans on the file timeline. Raises RenderError on ffmpeg failure
+    so callers can fall back cleanly.
+    """
+    length = max(0.0, window_end - window_start)
+    if length <= 0:
+        return []
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostats", "-loglevel", "info",
+        "-ss", f"{window_start:.3f}", "-t", f"{length:.3f}", "-i", str(path),
+        "-af", f"silencedetect=noise={noise}:d={min_d}", "-f", "null", "-",
+    ]
+    if token is not None:
+        from app.cancel import run as _run
+        proc = _run(cmd, token=token, timeout=120)
+    else:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if proc.returncode != 0:
+        raise RenderError(f"silencedetect gagal: {proc.stderr.strip()[-300:]}")
+    return parse_silence_spans(proc.stderr, window_start=window_start,
+                               window_end=window_end)
+
+
+def _voiced_bounds(
+    file_start: float, file_end: float, spans: list[tuple[float, float]],
+) -> Optional[tuple[float, float]]:
+    """First and last non-silent instants inside [file_start, file_end].
+
+    None when the whole window is silent.
+    """
+    clipped = sorted(
+        (max(file_start, s), min(file_end, e))
+        for s, e in spans if e > file_start and s < file_end
+    )
+    pos = file_start
+    for s, e in clipped:
+        if e <= pos:
+            continue
+        if s > pos:
+            break
+        pos = max(pos, e)
+    voice_start = pos
+
+    pos = file_end
+    for s, e in reversed(clipped):
+        if s >= pos:
+            continue
+        if e < pos:
+            break
+        pos = min(pos, s)
+    voice_end = pos
+
+    if voice_start >= file_end or voice_end <= file_start:
+        return None
+    return voice_start, voice_end
+
+
+def compute_silence_trim(
+    file_start: float, file_end: float,
+    spans: list[tuple[float, float]],
+    *, margin: float = 0.05, min_duration: float = 3.0,
+) -> tuple[float, float, bool, str]:
+    """Compute new (start, end) by trimming leading/trailing silence.
+
+    Only trims INWARD (never extends), keeps `margin` seconds of silence on
+    each kept edge, and refuses a result shorter than `min_duration`.
+    Returns (new_start, new_end, applied, reason).
+    """
+    bounds = _voiced_bounds(file_start, file_end, spans)
+    if bounds is None:
+        return file_start, file_end, False, "no_silence"
+    voice_start, voice_end = bounds
+    new_start = max(file_start, voice_start - margin)
+    new_end = min(file_end, voice_end + margin)
+    if new_end - new_start < min_duration:
+        return file_start, file_end, False, "duration_too_short"
+    if new_start - file_start <= 1e-3 and file_end - new_end <= 1e-3:
+        return file_start, file_end, False, "no_silence"
+    return new_start, new_end, True, "ok"

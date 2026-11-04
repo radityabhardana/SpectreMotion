@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import threading
 import time
 
 from app import config, storage
@@ -22,6 +23,25 @@ setup_logging(log_dir=config.LOG_DIR, level=getattr(logging, config.LOG_LEVEL, l
 log = logging.getLogger("spectre.worker")
 
 WORKER_ID = None
+
+
+def _start_heartbeat(queue, lease, *, interval_s: float, lease_seconds: int):
+    """Renew the lease periodically so a long render isn't requeued as 'expired'.
+
+    Returns (stop_event, thread). Callers should set() the event in a finally.
+    """
+    stop = threading.Event()
+
+    def _loop() -> None:
+        while not stop.wait(interval_s):
+            try:
+                queue.heartbeat(lease, lease_seconds)
+            except Exception:  # noqa: BLE001 — a missed beat must not kill the job
+                log.warning("Heartbeat gagal untuk job %s", lease.job_id[:8], exc_info=True)
+
+    thread = threading.Thread(target=_loop, name="spectre-heartbeat", daemon=True)
+    thread.start()
+    return stop, thread
 
 
 def run(once: bool = False) -> None:
@@ -64,6 +84,12 @@ def run(once: bool = False) -> None:
 
         log.info("Claimed job %s (%s)", job.id[:8], job.source_name or job.source_url)
         queue.heartbeat(lease, config.JOB_LEASE_SECONDS)
+        # Renew well before the lease expires (default 300s -> every 60s).
+        hb_stop, _hb_thread = _start_heartbeat(
+            queue, lease,
+            interval_s=max(1.0, config.JOB_LEASE_SECONDS / 5),
+            lease_seconds=config.JOB_LEASE_SECONDS,
+        )
         try:
             kind = (job.settings or {}).get("kind", "process_video")
             if kind == "render_clip":
@@ -84,6 +110,7 @@ def run(once: bool = False) -> None:
             log.exception("Unhandled worker error for job %s", job.id[:8])
             queue.fail(lease, str(exc), retryable=True)
         finally:
+            hb_stop.set()
             cancel_mod.clear(job.id)
 
         if once:
