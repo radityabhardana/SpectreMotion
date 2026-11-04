@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -553,6 +554,7 @@ def api_get_job(job_id: str, request: Request, _: None = Depends(require_auth)):
     _check_job_owner(request, job)
     clips = storage.list_clips(job_id)
     needs_download = bool(not job.source_path and job.source_url)
+    render_state = _active_render_map()
     return {
         "id": job.id, "status": storage.normalize_status(job.status), "stage": job.stage,
         "progress": job.progress, "message": job.message, "error": job.error,
@@ -575,11 +577,79 @@ def api_get_job(job_id: str, request: Request, _: None = Depends(require_auth)):
                 "thumb_url": f"/api/clips/{c.id}/thumb",
                 "style_overrides": c.style_overrides,
                 "words_override": c.words_override,
+                "segments": c.segments,
+                "render_progress": render_state.get(c.id, (None, None))[0],
+                "render_stage": render_state.get(c.id, (None, None))[1],
                 "has_source": bool(job.source_path) and Path(job.source_path).is_file(),
                 "needs_download": needs_download,
             }
             for c in clips
         ],
+    }
+
+
+_QUEUE_STATUS_LABEL = {"queued": "Antre", "leased": "Proses", "running": "Proses"}
+
+
+def _iso_ts(ts: Optional[float]) -> Optional[str]:
+    """Epoch seconds -> local ISO string (seconds precision), or None."""
+    if not ts:
+        return None
+    return datetime.fromtimestamp(ts).isoformat(timespec="seconds")
+
+
+def _queue_item(job, parent_id: Optional[str], clip) -> dict:
+    """One row of the render queue panel (see GET /api/queue)."""
+    hook = (clip.hook or "").strip() if clip else ""
+    if hook:
+        label = hook[:60]
+    else:
+        label = f"Klip #{clip.idx}" if clip else "Klip"
+    running = job.status in ("running", "leased")
+    return {
+        "job_id": job.id,
+        "clip_id": clip.id if clip else None,
+        "idx": clip.idx if clip else None,
+        "label": label,
+        "status": _QUEUE_STATUS_LABEL.get(job.status, job.status),
+        "status_raw": job.status,
+        "stage": job.stage or None,
+        "progress": _render_pct(job),
+        # The jobs table has no start column; updated_at is the closest signal
+        # that a running render began. Queued rows have not started yet.
+        "started_at": _iso_ts(job.updated_at if running else None),
+        "parent_id": parent_id,
+    }
+
+
+@app.get("/api/queue")
+def api_queue(request: Request, _: None = Depends(require_auth)):
+    """In-flight clip render jobs (the child clip_render jobs hidden elsewhere)."""
+    uid = _user_id(request)
+    entries: list[tuple[tuple[int, float], dict]] = []
+    running = queued = 0
+    for job in storage.list_active_clip_renders():
+        settings = job.settings or {}
+        payload = settings.get("payload") or {}
+        parent_id = payload.get("job_id") or settings.get("job_id")
+        parent = storage.get_job(parent_id) if parent_id else None
+        # Child render rows are enqueued without a user_id; ownership follows the
+        # parent project job (legacy user_id NULL stays visible, as elsewhere).
+        owner = parent.user_id if parent is not None else job.user_id
+        if uid is not None and owner is not None and owner != uid:
+            continue
+        is_running = job.status in ("running", "leased")
+        if is_running:
+            running += 1
+        else:
+            queued += 1
+        clip = storage.get_clip(payload.get("clip_id") or "")
+        ts = job.updated_at if is_running else job.created_at
+        entries.append(((0 if is_running else 1, ts or 0.0), _queue_item(job, parent_id, clip)))
+    entries.sort(key=lambda e: e[0])
+    return {
+        "items": [item for _, item in entries[:20]],
+        "counts": {"running": running, "queued": queued},
     }
 
 
@@ -594,8 +664,33 @@ def _clip_true_status(c) -> str:
     return "idle"
 
 
+def _render_pct(job) -> int:
+    """Job progress (stored 0..1) as an int 0..100."""
+    return max(0, min(100, int(round((job.progress or 0.0) * 100))))
+
+
+def _active_render_map() -> dict[str, tuple[int, Optional[str]]]:
+    """clip_id -> (progress, stage) for the latest in-flight render of each clip.
+
+    Jobs are ordered oldest-first so a later enqueue of the same clip wins.
+    """
+    out: dict[str, tuple[int, Optional[str]]] = {}
+    for job in storage.list_active_clip_renders():
+        settings = job.settings or {}
+        payload = settings.get("payload") or {}
+        clip_id = payload.get("clip_id") or settings.get("clip_id")
+        if clip_id:
+            out[clip_id] = (_render_pct(job), job.stage or None)
+    return out
+
+
+def _clip_render_state(clip_id: str) -> tuple[Optional[int], Optional[str]]:
+    return _active_render_map().get(clip_id, (None, None))
+
+
 def _clip_view(clip) -> dict:
     """Canonical clip JSON for the clip editor (GET /api/clips/{id}, PATCH)."""
+    render_progress, render_stage = _clip_render_state(clip.id)
     return {
         "id": clip.id,
         "job_id": clip.job_id,
@@ -617,19 +712,70 @@ def _clip_view(clip) -> dict:
         "thumb_url": f"/api/clips/{clip.id}/thumb",
         "style_overrides": clip.style_overrides,
         "words_override": clip.words_override,
+        "segments": clip.segments,
+        "render_progress": render_progress,
+        "render_stage": render_stage,
     }
 
 
+MAX_CLIP_SEGMENTS = 6
+MIN_CLIP_SEGMENT_S = 1.0
+
+
+def _validate_segments(value) -> list[dict]:
+    """Validate a multi-segment clip spec; returns normalised {start_s,end_s} dicts."""
+    if not isinstance(value, list):
+        raise HTTPException(400, "segments harus list objek {start_s, end_s}")
+    if len(value) > MAX_CLIP_SEGMENTS:
+        raise HTTPException(400, f"segments maksimal {MAX_CLIP_SEGMENTS} segmen")
+    out: list[dict] = []
+    prev_end: Optional[float] = None
+    for item in value:
+        if not isinstance(item, dict):
+            raise HTTPException(400, "setiap segmen harus objek {start_s, end_s}")
+        try:
+            s = float(item["start_s"])
+            e = float(item["end_s"])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, "start_s/end_s segmen harus angka")
+        if s < 0:
+            raise HTTPException(400, "start_s segmen tidak boleh negatif")
+        if e - s < MIN_CLIP_SEGMENT_S - 1e-9:
+            raise HTTPException(400, f"setiap segmen minimal {MIN_CLIP_SEGMENT_S} detik")
+        if prev_end is not None and s < prev_end - 1e-9:
+            raise HTTPException(400, "segmen harus urut menaik dan tidak tumpang tindih")
+        out.append({"start_s": s, "end_s": e})
+        prev_end = e
+    return out
+
+
+_WORD_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
 def _valid_words_override(value) -> bool:
+    """Validate a `words_override` list.
+
+    Each entry: {i:int>=0, text?:str, highlight?:bool, color?:"#RRGGBB"}.
+    `text`/`highlight`/`color` are all optional individually but at least one
+    must be present (an empty entry is meaningless and rejected).
+    """
     if not isinstance(value, list):
         return False
     for entry in value:
         if not isinstance(entry, dict):
             return False
         idx = entry.get("i")
-        if not isinstance(idx, int) or isinstance(idx, bool):
+        if not isinstance(idx, int) or isinstance(idx, bool) or idx < 0:
             return False
-        if not isinstance(entry.get("text"), str):
+        has_text = "text" in entry
+        if has_text and not isinstance(entry["text"], str):
+            return False
+        if "highlight" in entry and not isinstance(entry["highlight"], bool):
+            return False
+        if "color" in entry:
+            if not isinstance(entry["color"], str) or not _WORD_COLOR_RE.match(entry["color"]):
+                return False
+        if not (has_text or "highlight" in entry or "color" in entry):
             return False
     return True
 
@@ -645,9 +791,23 @@ def _validate_style_overrides(style_overrides) -> None:
     layout = (style_overrides.get("video") or {}).get("layout_mode")
     if layout not in (None, "", "background", "landscape", "portrait", "split"):
         raise HTTPException(400, "style_overrides.video.layout_mode tidak valid")
+    aspect = (style_overrides.get("video") or {}).get("aspect")
+    if aspect is not None and aspect not in ("9:16", "4:5", "1:1"):
+        raise HTTPException(400, "style_overrides.video.aspect tidak valid (9:16, 4:5, 1:1)")
     sub = style_overrides.get("subtitle") or {}
     if sub.get("words_override") is not None and not _valid_words_override(sub["words_override"]):
         raise HTTPException(400, "style_overrides.subtitle.words_override tidak valid")
+    # Manual subtitle placement (px) — clamped again in build_ass, but reject
+    # nonsense early with a clear message.
+    for key in ("margin_l", "margin_r"):
+        if sub.get(key) is not None:
+            _check_num_range(sub[key], 0, 1080, f"style_overrides.subtitle.{key}")
+    if sub.get("alignment") is not None:
+        _check_num_range(sub["alignment"], 1, 9,
+                         "style_overrides.subtitle.alignment", integer=True)
+    if sub.get("margin_v") is not None:
+        _check_num_range(sub["margin_v"], 0, 1920, "style_overrides.subtitle.margin_v")
+    _validate_hook_pos(style_overrides.get("hook") or {})
     vid = style_overrides.get("video") or {}
     if vid.get("pan_x") is not None:
         try:
@@ -655,6 +815,40 @@ def _validate_style_overrides(style_overrides) -> None:
         except (TypeError, ValueError):
             raise HTTPException(400, "style_overrides.video.pan_x harus angka")
     _validate_audio_overrides(style_overrides.get("audio"))
+
+
+# hook.x / hook.y accept either a px number or a small arithmetic expression
+# (safe_eval only allows +-*/().,% over the names w/h/text_w/text_h). Reject
+# anything else so `__import__`-style payloads never reach the overlay renderer.
+_HOOK_EXPR_RE = re.compile(r"^[A-Za-z0-9 +\-*/().,%_]+$")
+_HOOK_NAME_RE = re.compile(r"[A-Za-z_]+")
+_HOOK_ALLOWED_NAMES = frozenset({"w", "h", "text_w", "text_h"})
+
+
+def _check_num_range(value, lo, hi, label, *, integer: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise HTTPException(400, f"{label} harus angka")
+    if integer and not isinstance(value, int):
+        raise HTTPException(400, f"{label} harus angka bulat")
+    if value < lo or value > hi:
+        raise HTTPException(400, f"{label} harus antara {lo} dan {hi}")
+
+
+def _valid_hook_expr(expr: str) -> bool:
+    if len(expr) > 60 or not _HOOK_EXPR_RE.match(expr):
+        return False
+    return all(name in _HOOK_ALLOWED_NAMES for name in _HOOK_NAME_RE.findall(expr))
+
+
+def _validate_hook_pos(hook: dict) -> None:
+    for key in ("x", "y"):
+        v = hook.get(key)
+        if v is None:
+            continue
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+            raise HTTPException(400, f"style_overrides.hook.{key} harus angka atau ekspresi string")
+        if isinstance(v, str) and not _valid_hook_expr(v):
+            raise HTTPException(400, f"style_overrides.hook.{key} ekspresi tidak valid")
 
 
 def _validate_audio_overrides(audio) -> None:
@@ -728,6 +922,20 @@ async def api_patch_clip(clip_id: str, request: Request, _: None = Depends(requi
             raise HTTPException(400, "end_s harus angka")
         times_changed = True
 
+    # Multi-segment spec: list of ordered, non-overlapping ranges (or null to
+    # fall back to a single [start_s, end_s]). start_s/end_s become min/max.
+    segments_in_body = "segments" in body
+    segments_cleared = segments_in_body and (
+        body["segments"] is None
+        or (isinstance(body["segments"], list) and len(body["segments"]) == 0)
+    )
+    if segments_in_body and not segments_cleared:
+        norm = _validate_segments(body["segments"])
+        new_start = min(s["start_s"] for s in norm)
+        new_end = max(s["end_s"] for s in norm)
+        times_changed = True
+        fields["segments"] = norm
+
     if times_changed:
         if new_start < 0:
             raise HTTPException(400, "start_s tidak boleh negatif")
@@ -746,6 +954,12 @@ async def api_patch_clip(clip_id: str, request: Request, _: None = Depends(requi
         fields["start_s"] = new_start
         fields["end_s"] = new_end
         # Old render is stale: invalidate it.
+        fields["rendered"] = False
+        fields["output_path"] = ""
+
+    if segments_cleared:
+        # Back to a single range; the stored [start_s, end_s] stays as-is.
+        fields["segments"] = None
         fields["rendered"] = False
         fields["output_path"] = ""
 
@@ -821,7 +1035,12 @@ def clip_thumb(clip_id: str, request: Request, _: None = Depends(require_auth)):
     if cache.is_file():
         return FileResponse(str(cache), media_type="image/jpeg", headers=headers)
 
-    midpoint = (float(clip.start_s) + float(clip.end_s)) / 2.0
+    if clip.segments:
+        # Frame from the middle segment (first when there is only one).
+        mid = clip.segments[len(clip.segments) // 2]
+        midpoint = (float(mid["start_s"]) + float(mid["end_s"])) / 2.0
+    else:
+        midpoint = (float(clip.start_s) + float(clip.end_s)) / 2.0
     cache.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -979,12 +1198,26 @@ def download_clip(clip_id: str, request: Request, _: None = Depends(require_auth
                         filename=Path(clip.output_path).name)
 
 
-def _preview_cmd(source: Path, out: Path, start: float, duration: float) -> list[str]:
-    """ffmpeg command that cuts a low-res RAW segment (no subtitles/hook burned)."""
+def _preview_cmd(source: Path, out: Path, start: float, duration: float,
+                 *, aspect: Optional[str] = None, raw: bool = False) -> list[str]:
+    """ffmpeg command that cuts a low-res RAW segment (no subtitles/hook burned).
+
+    `raw=True` reframes the frame to the clip's aspect so the editor preview is
+    WYSIWYG; without it the source aspect is preserved at 480px height.
+    """
+    vf = "scale=-2:480"
+    if raw:
+        from app.media import renderer
+        tw, th = renderer.resolve_canvas(aspect)
+        pw = 540
+        ph = max(2, int(round(pw * th / tw)))
+        ph -= ph % 2  # yuv420p needs even dimensions
+        vf = (f"scale={pw}:{ph}:force_original_aspect_ratio=increase,"
+              f"crop={pw}:{ph},setsar=1")
     return [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(source),
-        "-vf", "scale=-2:480",
+        "-vf", vf,
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
         "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
         "-f", "mp4", str(out),
@@ -1001,9 +1234,48 @@ def _preview_window(start_s: float, end_s: float, duration: float,
     return start, max(0.3, end - start)
 
 
+def _build_multi_preview(source: Path, out: Path, clip, offset: float,
+                         duration: float, pad: float,
+                         *, aspect: Optional[str] = None, raw: bool = False) -> None:
+    """Cut each clip segment (padded) and concat them into one WYSIWYG preview."""
+    import subprocess
+    cache_dir = out.parent
+    parts: list[Path] = []
+    listfile = cache_dir / f"{out.stem}_concat.txt"
+    try:
+        for i, seg in enumerate(clip.segments):
+            st = max(0.0, float(seg["start_s"]) - offset - pad)
+            en = float(seg["end_s"]) - offset + pad
+            if duration and duration > 0:
+                en = min(duration, en)
+            dur = max(0.3, en - st)
+            part = cache_dir / f"{out.stem}_seg{i}.mp4"
+            proc = subprocess.run(
+                _preview_cmd(source, part, st, dur,
+                             **({"aspect": aspect, "raw": True} if raw else {})),
+                capture_output=True, text=True, timeout=180)
+            if proc.returncode != 0 or not part.is_file() or part.stat().st_size == 0:
+                raise HTTPException(500, f"Gagal membuat preview segmen: {proc.stderr.strip()[-200:]}")
+            parts.append(part)
+        listfile.write_text(
+            "\n".join(f"file '{p.as_posix()}'" for p in parts), encoding="utf-8")
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+               "-f", "concat", "-safe", "0", "-i", str(listfile),
+               "-c", "copy", "-movflags", "+faststart", "-f", "mp4", str(out)]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+            raise HTTPException(500, f"Gagal menggabungkan preview: {proc.stderr.strip()[-200:]}")
+    finally:
+        for p in parts:
+            p.unlink(missing_ok=True)
+        listfile.unlink(missing_ok=True)
+        if not out.is_file():
+            out.unlink(missing_ok=True)
+
+
 @app.get("/api/clips/{clip_id}/preview")
 def preview_clip(clip_id: str, request: Request, pad: float = 5.0,
-                 _: None = Depends(require_auth)):
+                 raw: int = 0, _: None = Depends(require_auth)):
     """Preview the RAW source segment (never the burned render) for the editor.
 
     Cuts [start-pad, end+pad] from the job's SOURCE video, clamped to the video
@@ -1033,19 +1305,30 @@ def preview_clip(clip_id: str, request: Request, pad: float = 5.0,
 
     cache_dir = config.DATA_DIR / "previews"
     cache_dir.mkdir(parents=True, exist_ok=True)
+    # WYSIWYG aspect only applies when explicitly requested; the default preview
+    # keeps the source aspect (unchanged behaviour).
+    clip_aspect = (((clip.style_overrides or {}).get("video") or {})
+                   .get("aspect") or "9:16")
     # Keep the legacy name for the default pad; other pads get their own cache.
     suffix = "" if pad == 5.0 else f"_p{pad:g}"
+    if raw:
+        suffix += "_raw" + str(clip_aspect).replace(":", "x")
     out = cache_dir / f"{clip.id}{suffix}.mp4"
 
     if not out.is_file():
         import subprocess
-        start, dur = _preview_window(float(clip.start_s) - offset,
-                                     float(clip.end_s) - offset, duration, pad=pad)
-        cmd = _preview_cmd(source, out, start, dur)
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-        if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
-            out.unlink(missing_ok=True)
-            raise HTTPException(500, f"Gagal membuat preview: {proc.stderr.strip()[-200:]}")
+        if clip.segments:
+            _build_multi_preview(source, out, clip, offset, duration, pad,
+                                 aspect=clip_aspect, raw=bool(raw))
+        else:
+            start, dur = _preview_window(float(clip.start_s) - offset,
+                                         float(clip.end_s) - offset, duration, pad=pad)
+            cmd = _preview_cmd(source, out, start, dur,
+                               **({"aspect": clip_aspect, "raw": True} if raw else {}))
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+                out.unlink(missing_ok=True)
+                raise HTTPException(500, f"Gagal membuat preview: {proc.stderr.strip()[-200:]}")
 
     return FileResponse(str(out), media_type="video/mp4",
                         headers={"Content-Disposition": "inline"})
@@ -1168,30 +1451,28 @@ def clip_transcript(clip_id: str, request: Request, _: None = Depends(require_au
         log.warning("Transcript untuk preview gagal: %s", exc)
         return {"words": [], "reason": "transcribe_failed"}
 
-    start = float(clip.start_s) - offset
-    end = float(clip.end_s) - offset
+    from app.media import renderer
+    if clip.segments:
+        ranges = [{"start_s": float(s["start_s"]) - offset,
+                   "end_s": float(s["end_s"]) - offset} for s in clip.segments]
+    else:
+        ranges = [{"start_s": float(clip.start_s) - offset,
+                   "end_s": float(clip.end_s) - offset}]
+    # Rebase to the joined timeline (same helper the renderer uses) so word
+    # indices stay consistent with what words_override.i targets at render time.
+    rebased = renderer.rebase_segments(tr.segments, ranges)
     words_out = []
-    for seg in tr.segments:
-        if seg.end <= start or seg.start >= end:
-            continue
-        # Prefer real word timings; fall back to the segment text as one block.
+    for seg in rebased:
         if seg.words:
             for w in seg.words:
-                if w.end <= start or w.start >= end:
-                    continue
-                words_out.append({
-                    "start": round(max(0.0, w.start - start), 3),
-                    "end": round(max(0.0, min(w.end, end) - start), 3),
-                    "text": w.text,
-                })
+                words_out.append({"start": round(w.start, 3), "end": round(w.end, 3),
+                                  "text": w.text})
         elif seg.text and seg.text.strip():
-            words_out.append({
-                "start": round(max(0.0, seg.start - start), 3),
-                "end": round(max(0.0, min(seg.end, end) - start), 3),
-                "text": seg.text.strip(),
-            })
+            words_out.append({"start": round(seg.start, 3), "end": round(seg.end, 3),
+                              "text": seg.text.strip()})
+    total = sum(r["end_s"] - r["start_s"] for r in ranges)
     return {"words": words_out, "language": tr.language,
-            "duration": round(end - start, 3), "reason": "ok"}
+            "duration": round(total, 3), "reason": "ok"}
 
 
 @app.get("/api/clips/{clip_id}/facetrack")
@@ -1201,6 +1482,10 @@ def clip_facetrack(clip_id: str, request: Request, _: None = Depends(require_aut
     if not clip:
         raise HTTPException(404, "Klip tidak ditemukan")
     _check_clip_owner(request, clip)
+    if clip.segments:
+        # Multi-segment clips are joined from disjoint ranges; face tracking is
+        # disabled here and in the renderer (returns empty / found:false).
+        return {"found": False, "keyframes": []}
     try:
         source = clipsource.ensure_clip_source(clip)
     except ValueError:
@@ -1278,6 +1563,39 @@ async def api_render_clip(clip_id: str, request: Request, _: None = Depends(requ
     return {"ok": True, "job_id": jid}
 
 
+@app.post("/api/clips/batch-apply-style")
+async def api_batch_apply_style(request: Request, _: None = Depends(require_auth)):
+    """Deep-merge a shared style into many clips' saved overrides (state only,
+    no render enqueued — the user renders afterwards via batch-render)."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Body JSON tidak valid")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Body harus objek JSON")
+    clip_ids = body.get("clip_ids")
+    if not isinstance(clip_ids, list) or not clip_ids:
+        raise HTTPException(400, "Daftar clip_ids tidak boleh kosong")
+    style_overrides = body.get("style_overrides")
+    if not isinstance(style_overrides, dict):
+        raise HTTPException(400, "style_overrides wajib berupa objek JSON")
+    _validate_style_overrides(style_overrides)
+
+    from app import presets as presets_mod
+    updated: list[str] = []
+    skipped: list[str] = []
+    for cid in clip_ids:
+        clip = storage.get_clip(cid)
+        if clip is None:
+            skipped.append(cid)
+            continue
+        _check_clip_owner(request, clip)
+        merged = presets_mod.deep_merge(clip.style_overrides or {}, style_overrides)
+        storage.update_clip(cid, style_overrides=merged)
+        updated.append(cid)
+    return {"updated": updated, "skipped": skipped}
+
+
 @app.post("/api/clips/batch-render")
 async def api_batch_render(request: Request, _: None = Depends(require_auth)):
     """Enqueue renders for many clips at once, with optional shared style."""
@@ -1291,6 +1609,16 @@ async def api_batch_render(request: Request, _: None = Depends(require_auth)):
     if not isinstance(clip_ids, list) or not clip_ids:
         raise HTTPException(400, "Daftar clip_ids tidak boleh kosong")
     style_overrides = body.get("style_overrides")
+    brand_kit_id = body.get("brand_kit_id")
+    if brand_kit_id:
+        kit = storage.get_brand_kit(str(brand_kit_id))
+        if kit is None:
+            raise HTTPException(404, "Brand kit tidak ditemukan")
+        from app import presets as presets_mod
+        style_overrides = presets_mod.deep_merge(
+            kit.get("style_overrides") or {},
+            style_overrides if isinstance(style_overrides, dict) else {},
+        )
     _validate_style_overrides(style_overrides)
     force = bool(body.get("force", False))
 
@@ -1537,6 +1865,38 @@ def api_bgm_tracks(_: None = Depends(require_auth)):
     """List background-music files in the BGM folder (empty list if missing)."""
     from app.media import renderer
     return {"tracks": renderer.list_bgm_tracks()}
+
+
+# ---- Brand kits (saved style themes) ----
+
+@app.get("/api/brand-kits")
+def api_list_brand_kits(_: None = Depends(require_auth)):
+    return {"kits": storage.list_brand_kits()}
+
+
+@app.post("/api/brand-kits")
+async def api_save_brand_kit(request: Request, _: None = Depends(require_auth)):
+    """Create or update a saved brand kit (upsert when `id` is an existing kit)."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Body JSON tidak valid")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Body harus objek JSON")
+    name = str(body.get("name") or "").strip()
+    if not name or len(name) > 60:
+        raise HTTPException(400, "name wajib diisi, maksimal 60 karakter")
+    style = body.get("style_overrides")
+    if not isinstance(style, dict):
+        raise HTTPException(400, "style_overrides wajib berupa objek JSON")
+    _validate_style_overrides(style)
+    kit_id = str(body["id"]) if body.get("id") else None
+    return storage.save_brand_kit(name, style, kit_id=kit_id)
+
+
+@app.delete("/api/brand-kits/{kit_id}")
+def api_delete_brand_kit(kit_id: str, _: None = Depends(require_auth)):
+    return {"deleted": storage.delete_brand_kit(kit_id)}
 
 
 @app.get("/api/campaigns")

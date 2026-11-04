@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#070709" />
   <title>Job {{ job.id[:8] }} — SpectreMotion</title>
-  <link rel="stylesheet" href="/static/style.css?v=studio25" />
+  <link rel="stylesheet" href="/static/style.css?v=studio31" />
   <link rel="icon" href="data:," />
 <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -58,10 +58,23 @@
     </div>
 
     <div class="curation-header-right">
+      <div class="curation-brandkit-group" style="display: inline-flex; align-items: center; gap: 6px;">
+        <select id="curation-brand-kit-select" class="form-select form-select-sm" style="height: 32px; padding: 2px 8px; font-size: 12px; max-width: 150px;" title="Pilih tema gaya Brand Kit">
+          <option value="">-- Brand Kit --</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-secondary" id="btn-batch-apply-style" onclick="batchApplySelectedStyle()" title="Terapkan gaya Brand Kit ke klip terpilih">
+          <span>Terapkan</span>
+        </button>
+      </div>
       <button type="button" class="btn btn-sm btn-primary" id="btn-batch-render" onclick="batchRenderSelected()">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
         <span>Render terpilih</span>
         <span class="batch-count-badge" id="batch-render-badge" style="display: none;">0</span>
+      </button>
+      <button type="button" class="btn btn-sm btn-secondary" id="btn-open-queue" onclick="toggleRenderQueuePanel(true)" title="Buka panel antrean render">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span>Antrean</span>
+        <span class="batch-count-badge" id="queue-badge" style="display: none;">0</span>
       </button>
       <a href="/api/jobs/{{ job.id }}/export.zip" class="btn btn-sm btn-secondary" id="btn-export-zip" onclick="handleExportZip(event)" title="Unduh semua klip yang sudah dirender sebagai file ZIP">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -194,21 +207,27 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           </button>
 
-          <div class="curation-thumb-bottom">
-            <span class="curation-duration-badge mono">{{ "%.0f"|format(c.end_s - c.start_s) }}d</span>
-            <span class="curation-status-wrap">
-              {% if c.rendered %}
-              <span class="status-tag status-tag-ready">Siap</span>
-              {% elif c.status == 'rendering' %}
-              <span class="status-tag status-tag-rendering"><span class="spinner-inline"></span> Rendering</span>
-              {% elif c.status == 'failed' %}
-              <span class="status-tag status-tag-failed">Gagal</span>
-              {% else %}
-              <span class="status-tag status-tag-idle">Draf</span>
-              {% endif %}
-            </span>
+            <div class="curation-thumb-bottom">
+              <span class="curation-duration-badge mono">{{ "%.0f"|format(c.duration) }}d</span>
+              <span class="curation-status-wrap">
+                {% if c.rendered %}
+                <span class="status-tag status-tag-ready">Siap</span>
+                {% elif c.status == 'rendering' %}
+                <span class="status-tag status-tag-rendering"><span class="spinner-inline"></span> Rendering</span>
+                {% elif c.status == 'failed' %}
+                <span class="status-tag status-tag-failed">Gagal</span>
+                {% else %}
+                <span class="status-tag status-tag-idle">Draf</span>
+                {% endif %}
+              </span>
+            </div>
+
+            <!-- Card render progress bar (Batch C) -->
+            <div class="card-render-progress" id="render-progress-{{ c.id }}" style="display: {% if c.status == 'rendering' %}flex{% else %}none{% endif %};">
+              <div class="card-render-bar"><div class="card-render-fill" style="width: {{ c.render_progress if c.render_progress is not none else 0 }}%;"></div></div>
+              <div class="card-render-stage">{% if c.render_stage %}{{ c.render_stage }}{% if c.render_progress is not none %} · {{ c.render_progress }}%{% endif %}{% elif c.render_progress is not none %}{{ c.render_progress }}%{% else %}Memproses...{% endif %}</div>
+            </div>
           </div>
-        </div>
 
         <div class="curation-body">
           <h3 class="curation-hook" title="{{ c.hook }}">{{ c.hook }}</h3>
@@ -265,10 +284,15 @@
           <div class="ed-header-pill" id="ed-header-badge-clip">Klip #<span id="ed-header-clip-num">1</span></div>
           <div class="ed-header-pill is-score" id="ed-header-badge-score">★ <span id="ed-header-clip-score">--</span></div>
           <div class="ed-header-pill mono" id="ed-header-badge-dur"><span id="ed-header-clip-dur">--</span>s</div>
+          <div class="ed-header-pill mono" id="ed-header-badge-aspect" title="Rasio kanvas ekspor">9:16 · 1080x1920</div>
           <div class="ed-header-pill" id="ed-header-badge-status">Draf</div>
         </div>
         <div class="ed-header-right">
-          <button type="button" class="btn btn-sm btn-secondary" id="ed-safezone-btn" onclick="toggleSafeZone()" title="Toggle batas area aman TikTok/Reels">Area Aman: MATI</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="ed-safezone-btn" onclick="toggleSafeZone()" title="Perkiraan area aman antarmuka (pendekatan) — Klik untuk beralih mode: Mati / TikTok / Reels / Shorts">Area Aman: MATI</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="ed-queue-btn" onclick="toggleRenderQueuePanel(true)" title="Buka panel antrean render">
+            <span>Antrean</span>
+            <span class="batch-count-badge" id="ed-queue-badge" style="display: none;">0</span>
+          </button>
           <div class="ed-shortcut-hint" title="Navigasi klip">[ / ] klip</div>
           <button type="button" class="ed-header-close" onclick="closeEditor()" aria-label="Tutup editor">&times;</button>
         </div>
@@ -318,31 +342,67 @@
                 </div>
 
                 <!-- Safe Zone Overlay -->
-                <div class="safezone-overlay" id="ed-safezone-overlay" style="display: none;">
-                  <div class="safezone-top-danger"><span class="safezone-tag">Area UI Atas (~12%)</span></div>
-                  <div class="safezone-bottom-danger"><span class="safezone-tag">Area UI Bawah (~33%)</span></div>
+                <div class="safezone-overlay" id="ed-safezone-overlay" style="display: none;" title="Perkiraan area aman antarmuka (pendekatan)">
+                  <div class="safezone-top-danger"><span class="safezone-tag" id="sz-tag-top">Area UI Atas (~12%)</span></div>
+                  <div class="safezone-bottom-danger"><span class="safezone-tag" id="sz-tag-bottom">Area UI Bawah (~33%)</span></div>
                   <div class="safezone-left-danger"></div>
                   <div class="safezone-right-danger"></div>
                   <div class="safezone-safe-rect"></div>
                 </div>
 
+                <!-- Snap guides -->
+                <div class="canvas-snap-guide-v" id="canvas-snap-guide-v"></div>
+                <div class="canvas-snap-guide-h" id="canvas-snap-guide-h"></div>
+                <div class="sub-snap-guide-h" id="sub-snap-guide-h"></div>
+
+                <!-- Floating Canvas Toolbar -->
+                <div class="canvas-floating-toolbar" id="canvas-floating-toolbar" role="toolbar" aria-label="Pengaturan Elemen Teks">
+                  <span class="cft-label" id="cft-label">Hook</span>
+                  <div class="cft-group">
+                    <button type="button" class="cft-btn" id="cft-size-dec" onclick="canvasToolbarChangeFontSize(-2)" title="Kecilkan ukuran (−2px)">−</button>
+                    <input type="number" class="cft-input-size" id="cft-size-input" min="24" max="220" onchange="canvasToolbarSetFontSize(this.value)" oninput="canvasToolbarSetFontSize(this.value)" aria-label="Ukuran font px" />
+                    <span class="cft-unit">px</span>
+                    <button type="button" class="cft-btn" id="cft-size-inc" onclick="canvasToolbarChangeFontSize(2)" title="Besarkan ukuran (+2px)">+</button>
+                  </div>
+                  <div class="cft-divider"></div>
+                  <button type="button" class="cft-btn cft-btn-toggle" id="cft-btn-hide" onclick="canvasToolbarToggleHide()" title="Sembunyikan atau munculkan elemen">
+                    <span id="cft-hide-text">Sembunyikan</span>
+                  </button>
+                  <button type="button" class="cft-btn" id="cft-btn-reset" onclick="canvasToolbarResetPos()" title="Reset posisi ke tengah/default">Reset posisi</button>
+                </div>
+
                 <!-- Hook Preview Overlay (0s - 3s) -->
                 <div class="hook-preview-box" id="live-hook-box">
-                  <div class="hook-preview-frame" id="live-hook-frame">
+                  <div class="hook-preview-frame" id="live-hook-frame" title="Klik untuk memilih, geser untuk memindahkan, dobel-klik untuk edit teks">
+                    <span class="safezone-warning-badge" id="hook-safezone-warn">Di luar zona aman</span>
                     <div class="hook-preview-badge"><span class="hook-dot"></span> Hook</div>
                     <div class="hook-preview-text" id="live-hook-text"></div>
+                    <div class="canvas-handle handle-nw" data-handle="nw" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-n" data-handle="n" title="Handle atas"></div>
+                    <div class="canvas-handle handle-ne" data-handle="ne" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-e" data-handle="e" title="Handle kanan"></div>
+                    <div class="canvas-handle handle-se" data-handle="se" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-s" data-handle="s" title="Handle bawah"></div>
+                    <div class="canvas-handle handle-sw" data-handle="sw" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-w" data-handle="w" title="Handle kiri"></div>
+                    <div class="canvas-size-badge" id="hook-size-badge"></div>
                   </div>
                 </div>
 
                 <div class="phone-safezone-guide" title="Area aman"></div>
-                <div class="sub-snap-guide-h" id="sub-snap-guide-h"></div>
                 <div class="sub-preview-box" id="live-sub-box">
-                  <div class="sub-selection-frame" id="live-sub-frame" title="Klik untuk memilih, geser untuk memindahkan posisi">
+                  <div class="sub-selection-frame" id="live-sub-frame" title="Klik untuk memilih, geser untuk memindahkan, dobel-klik untuk edit teks">
+                    <span class="safezone-warning-badge" id="sub-safezone-warn">Di luar zona aman</span>
                     <div class="sub-preview-text" id="live-sub-text"></div>
-                    <div class="sub-handle handle-tl"></div>
-                    <div class="sub-handle handle-tr"></div>
-                    <div class="sub-handle handle-bl"></div>
-                    <div class="sub-handle handle-br"></div>
+                    <div class="canvas-handle handle-nw sub-handle handle-tl" data-handle="nw" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-n" data-handle="n" title="Handle atas"></div>
+                    <div class="canvas-handle handle-ne sub-handle handle-tr" data-handle="ne" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-e" data-handle="e" title="Handle kanan"></div>
+                    <div class="canvas-handle handle-se sub-handle handle-br" data-handle="se" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-s" data-handle="s" title="Handle bawah"></div>
+                    <div class="canvas-handle handle-sw sub-handle handle-bl" data-handle="sw" title="Ubah ukuran sudut"></div>
+                    <div class="canvas-handle handle-w" data-handle="w" title="Handle kiri"></div>
+                    <div class="canvas-size-badge" id="sub-size-badge"></div>
                     <div class="sub-drag-badge" id="sub-drag-badge">↕ Geser</div>
                   </div>
                 </div>
@@ -385,6 +445,8 @@
               <div class="capcut-hook-highlight" id="capcut-hook-highlight" title="Fase hook (awal klip)">
                 <span class="capcut-hook-zone-badge">HOOK</span>
               </div>
+
+              <div class="capcut-segments-track" id="capcut-segments-track"></div>
 
               <div class="capcut-trim-active-region" id="capcut-trim-active-region"></div>
               <div class="capcut-trim-handle handle-in" id="trim-in-handle" title="Tarik untuk set titik mulai klip" onmousedown="startTrimDrag('in', event)" ontouchstart="startTrimDrag('in', event)">
@@ -439,8 +501,26 @@
           </nav>
           <div class="editor-controls">
 
-          <!-- TAB 1: CEPAT (Default: Hook, Brand Kit, Layout, Trim) -->
+          <!-- TAB 1: CEPAT (Default: Brand Kit, Hook, Brand Kit Subtitle, Layout, Trim) -->
           <div class="ed-panel" data-group="quick" role="tabpanel" id="ed-panel-quick" aria-labelledby="ed-tab-quick">
+            <!-- 0. Galeri Brand Kit 1-Klik -->
+            <div class="editor-section" id="sec-brand-kit-gallery">
+              <div class="section-head">
+                <div class="section-heading">
+                  <span class="section-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></span>
+                  <div>
+                    <span class="eyebrow">Tema Visual</span>
+                    <h4 class="section-title">Brand Kit 1-Klik</h4>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-save-brand-kit" onclick="promptSaveBrandKit()" title="Simpan pengaturan editor saat ini sebagai Brand Kit baru">+ Simpan sebagai Brand Kit</button>
+              </div>
+              <p class="editor-hint">Terapkan tema gaya lengkap (hook, subtitle, layout, audio) dengan satu klik.</p>
+              <div class="brandkit-gallery" id="brandkit-gallery" role="group" aria-label="Galeri Brand Kit">
+                <!-- Diisi via renderBrandKitGallery() -->
+              </div>
+            </div>
+
             <!-- 1. Teks Hook & Gaya Cepat -->
             <div class="editor-section" id="sec-quick-hook">
               <div class="section-head">
@@ -540,6 +620,25 @@
               </div>
             </div>
 
+            <!-- 2b. Rasio Kanvas Ekspor (Cepat) -->
+            <div class="editor-section" id="sec-quick-aspect">
+              <div class="section-head">
+                <div class="section-heading">
+                  <span class="section-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></span>
+                  <div>
+                    <span class="eyebrow">Rasio Kanvas</span>
+                    <h4 class="section-title">Rasio Ekspor</h4>
+                  </div>
+                </div>
+              </div>
+              <p class="editor-hint">Pilih rasio kanvas render klip (9:16 Shorts/TikTok · 4:5 Feed · 1:1 Persegi).</p>
+              <div class="segmented" id="ed-aspect-seg-quick" role="group" aria-label="Rasio kanvas cepat">
+                <button type="button" class="seg-btn active" id="aspect-quick-9-16" onclick="setAspectRatio('9:16')" aria-pressed="true">9:16 (Shorts)</button>
+                <button type="button" class="seg-btn" id="aspect-quick-4-5" onclick="setAspectRatio('4:5')" aria-pressed="false">4:5 (Feed)</button>
+                <button type="button" class="seg-btn" id="aspect-quick-1-1" onclick="setAspectRatio('1:1')" aria-pressed="false">1:1 (Square)</button>
+              </div>
+            </div>
+
             <!-- 3. Tata Letak Video (Layout) -->
             <div class="editor-section" id="sec-layout">
               <div class="section-head">
@@ -572,7 +671,7 @@
                 </div>
               </div>
               <p class="editor-hint">Atur titik awal dan akhir klip tanpa merusak video asli. Render lama otomatis dibatalkan saat durasi berubah.</p>
-              <div class="control-grid two">
+              <div class="control-grid two" id="trim-inputs-row">
                 <div>
                   <label class="field-label" for="trim-start-input">Waktu Mulai (s)</label>
                   <input type="number" id="trim-start-input" class="form-input mono" step="0.1" min="0" onchange="onTrimInputChange('start', this.value)" aria-label="Waktu mulai klip" />
@@ -582,6 +681,31 @@
                   <input type="number" id="trim-end-input" class="form-input mono" step="0.1" min="0" onchange="onTrimInputChange('end', this.value)" aria-label="Waktu akhir klip" />
                 </div>
               </div>
+
+              <!-- Panel Potongan (Multi-Segmen) -->
+              <div class="segments-panel" id="ed-segments-panel">
+                <div class="segments-panel-head">
+                  <div class="segments-panel-title">
+                    <span class="segments-badge-count" id="segments-badge-count">1 Potongan</span>
+                    <span class="segments-total-label">Durasi total: <strong id="segments-total-dur" class="mono">--</strong></span>
+                  </div>
+                  <div class="segments-head-actions">
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-split-playhead" onclick="splitSegmentAtPlayhead()" title="Pecah potongan pada posisi playhead saat ini">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3m0 13v5h-5M4 4l5 5"/></svg>
+                      <span>Pisah di playhead</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-add-segment" onclick="addSegmentFromPlayhead()" title="Tambah potongan baru dari rentang saat ini">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                      <span>Tambah potongan</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-merge-all" onclick="mergeAllSegments()" title="Gabung semua potongan kembali ke satu rentang tunggal" style="display: none;">
+                      <span>Gabung semua</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="segments-list" id="ed-segments-list"></div>
+              </div>
+
               <div class="trim-calc-row">
                 <span>Durasi klip terhitung: <strong id="trim-dur-val" class="mono">--</strong></span>
                 <button type="button" class="btn btn-sm btn-secondary" onclick="saveClipTrim()">Simpan Pemangkasan</button>
@@ -674,6 +798,39 @@
                 </div>
                 <p class="editor-hint">Klik kata untuk lompat pratinjau. Klik 2x atau pilih kata untuk koreksi teks / atur trim.</p>
 
+                <!-- Pencarian & Ganti Kata (Batch 11b) -->
+                <div class="script-search-replace" id="script-search-replace-box">
+                  <div class="script-search-inputs">
+                    <div class="script-input-wrap">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="script-input-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                      <input type="text" id="script-search-input" class="form-input script-search-field" placeholder="Cari kata di klip ini..." oninput="onScriptSearchInput(this.value)" />
+                      <span class="script-search-count mono" id="script-search-count"></span>
+                    </div>
+                    <div class="script-input-wrap">
+                      <input type="text" id="script-replace-input" class="form-input script-search-field" placeholder="Ganti dengan..." />
+                    </div>
+                  </div>
+                  <div class="script-search-actions">
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-script-replace" onclick="replaceWordNext()">Ganti</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-script-replace-all" onclick="replaceAllWords()">Ganti semua</button>
+                  </div>
+                </div>
+
+                <!-- Toolbar Penanda Kata (Highlight) -->
+                <div class="script-highlight-bar" id="script-highlight-bar">
+                  <div class="script-hl-color-wrap">
+                    <label class="field-label" for="ed-word-highlight-color" style="font-size: 11px;">Warna Penanda:</label>
+                    <div class="color-field">
+                      <input type="color" id="ed-word-highlight-color" class="color-circle-input" value="#FFD400" onchange="onWordHighlightColorChange(this.value)" oninput="onWordHighlightColorChange(this.value)" style="width: 22px; height: 22px;" />
+                      <span id="ed-word-highlight-color-hex" class="hex" style="font-size: 11px;">#FFD400</span>
+                    </div>
+                  </div>
+                  <div class="script-hl-actions">
+                    <span class="script-hl-tip" title="Klik bintang ★ atau klik-kanan chip kata untuk menandai">Klik ★ / klik-kanan kata</span>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-clear-all-highlights" onclick="clearAllWordHighlights()" title="Hapus semua tanda highlight pada kata di klip ini">Hapus semua penanda</button>
+                  </div>
+                </div>
+
                 <!-- Selected word action box -->
                 <div class="script-action-bar" id="script-word-action-box">
                   <div class="script-action-info">
@@ -687,6 +844,7 @@
                   <div class="script-action-buttons">
                     <button type="button" class="btn btn-sm btn-secondary" onclick="setTrimFromSelectedWord('start')">Set mulai di kata ini</button>
                     <button type="button" class="btn btn-sm btn-secondary" onclick="setTrimFromSelectedWord('end')">Set akhir di kata ini</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-add-moment-from-words" onclick="addSegmentFromSelectedWords()">Tambah momen dari pilihan</button>
                     <button type="button" class="btn btn-sm btn-secondary" onclick="saveWordsOverrideExplicit()">Simpan Kata</button>
                   </div>
                 </div>
@@ -1257,6 +1415,25 @@
 
           <!-- Subpanel Video -->
           <div class="detail-subpanel" id="ed-panel-video" data-subgroup="video" hidden>
+          <!-- Section: Aspect Ratio (Batch 12b) -->
+          <div class="editor-section" id="sec-aspect-ratio">
+            <div class="section-head">
+              <div class="section-heading">
+                <span class="section-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></span>
+                <div>
+                  <span class="eyebrow">Dimensi Ekspor</span>
+                  <h4 class="section-title">Rasio Kanvas Video</h4>
+                </div>
+              </div>
+            </div>
+            <p class="editor-hint">Pilih rasio kanvas render klip. Tata letak video, ASS subtitle, dan safe-zone otomatis menyesuaikan.</p>
+            <div class="segmented" id="ed-aspect-seg-detail" role="group" aria-label="Rasio kanvas video">
+              <button type="button" class="seg-btn active" id="aspect-detail-9-16" onclick="setAspectRatio('9:16')" aria-pressed="true">9:16 (Shorts/TikTok)</button>
+              <button type="button" class="seg-btn" id="aspect-detail-4-5" onclick="setAspectRatio('4:5')" aria-pressed="false">4:5 (Feed IG)</button>
+              <button type="button" class="seg-btn" id="aspect-detail-1-1" onclick="setAspectRatio('1:1')" aria-pressed="false">1:1 (Square)</button>
+            </div>
+          </div>
+
           <!-- Section: Other settings -->
           <div class="editor-section" id="sec-other">
             <div class="section-head">
@@ -1442,6 +1619,8 @@
         end: {{ c.end_s }},
         start_s: {{ c.start_s }},
         end_s: {{ c.end_s }},
+        duration: {{ c.duration }},
+        segments: {{ (c.segments or None)|tojson }},
         rendered: {{ 'true' if c.rendered else 'false' }},
         needs_download: {{ 'true' if c.needs_download else 'false' }},
         status: {{ c.status|tojson }},
@@ -1463,8 +1642,14 @@
       end_s: 30,
       clip_origin_start: 0,
       clip_origin_end: 30,
+      segments: null,
+      activeSegmentIdx: 0,
+      source_duration: 0,
       panX: 0,
       safeZoneEnabled: false,
+      safeZoneMode: 'off',
+      marginL: 60,
+      marginR: 60,
       words_override: [],
       words_override_map: {},
       selectedWordIdx: -1,
@@ -1506,6 +1691,66 @@
     };
     const FONT_LIST = ['Arial', 'Arial Black', 'Impact', 'Segoe UI', 'Trebuchet MS', 'Tahoma', 'Verdana', 'Calibri'];
 
+    const DEFAULT_EDITOR_STYLE = {
+      hook: {
+        font_name: 'Arial Black',
+        font_size: 64,
+        font_color: '#FFFFFF',
+        highlight_color: '#00FF66',
+        box: true,
+        box_color: '#000000',
+        box_opacity: 0.85,
+        box_radius: 18,
+        box_border_w: 12,
+        stroke_w: 0,
+        stroke_color: '#000000',
+        shadow: 0,
+        shadow_color: '#000000',
+        letter_spacing: 1,
+        rotate: 0,
+        max_lines: 3,
+        y_percent: 12,
+        display_seconds: 3,
+      },
+      subtitle: {
+        subtitles_enabled: true,
+        mode: 'karaoke',
+        font_name: 'Arial',
+        font_weight: '700',
+        font_size: 75,
+        font_color: '#FFFFFF',
+        highlight_color: '#0169EE',
+        highlight_type: 'background',
+        transition: 'word_bounce',
+        splitting: '20letters',
+        words_per_phrase: 8,
+        word_reveal: false,
+        outline_color: '#000000',
+        outline_w: 0,
+        shadow: 0,
+        text_transform: 'upper',
+        box: false,
+        box_color: '#000000',
+        box_opacity: 0.65,
+        alignment: 2,
+        margin_l: 60,
+        margin_r: 60,
+        margin_v: 420,
+      },
+      video: {
+        face_tracking: true,
+        dynamic_zoom: true,
+        background_blur: 0,
+        layout_mode: 'portrait',
+        pan_x: 0,
+      },
+      audio: {
+        bgm_track: null,
+        bgm_volume: 0.18,
+        bgm_duck: true,
+      }
+    };
+
     // Toggle groups only speak through the .active class; mirror it to aria-pressed.
     (function syncToggleAria() {
       const els = document.querySelectorAll('.pill-btn, .seg-btn');
@@ -1528,9 +1773,14 @@
 
     function showToast(message, type = 'normal') {
       const c = document.getElementById('toasts');
+      if (!c) return;
+      // Keep the stack shallow so toasts never cover the inspector / footer.
+      while (c.children.length >= 3) c.removeChild(c.firstElementChild);
+      const full = String(message == null ? '' : message);
       const t = document.createElement('div');
       t.className = 'toast ' + (type === 'success' ? 'toast-success' : type === 'danger' ? 'toast-danger' : '');
-      t.textContent = message;
+      t.textContent = full.length > 160 ? full.slice(0, 157) + '...' : full;
+      if (full.length > 160) t.title = full;
       c.appendChild(t);
       setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 300); }, 4000);
     }
@@ -1806,6 +2056,8 @@
         max_lines: num(c.max_lines, 3),
         y_percent: num(c.y_percent, 12),
         display_seconds: num(c.display_seconds, 3),
+        x: (c.x !== undefined && c.x !== null && !isNaN(Number(c.x))) ? Number(c.x) : null,
+        y: (c.y !== undefined && c.y !== null && !isNaN(Number(c.y))) ? Number(c.y) : null,
       };
     }
 
@@ -1882,7 +2134,8 @@
       const v = document.getElementById('ed-video');
       const t = v ? (v.currentTime || 0) : 0;
       const inHookWindow = editorState.hookAlwaysPreview || t < hookDurationSec();
-      if (!editorState.hookEnabled || !editorState.hook || !inHookWindow) {
+      const isSelected = (canvasSelectedElement === 'hook');
+      if (!editorState.hook || !inHookWindow || (!editorState.hookEnabled && !isSelected)) {
         box.style.display = 'none';
         return;
       }
@@ -1891,7 +2144,26 @@
       const bs = hookBoxStyle();
 
       box.style.display = 'flex';
-      box.style.top = cfg.y_percent + '%';
+      box.style.opacity = editorState.hookEnabled ? '1' : '0.38';
+      frame.classList.toggle('is-disabled', !editorState.hookEnabled);
+
+      let hookX = cfg.x;
+      let hookY = cfg.y;
+      if (hookX === null || hookX === undefined) {
+        const frameW = frame.offsetWidth || 560;
+        hookX = Math.round((1080 - frameW) / 2);
+      }
+      if (hookY === null || hookY === undefined) {
+        hookY = Math.round(1920 * (cfg.y_percent / 100));
+      }
+
+      box.style.position = 'absolute';
+      box.style.left = hookX + 'px';
+      box.style.top = hookY + 'px';
+      box.style.right = 'auto';
+      box.style.bottom = 'auto';
+      box.style.transform = 'none';
+
       text.innerHTML = formatHookHtml(editorState.hook, cfg.highlight_color, cfg.font_color);
       text.style.fontSize = (cfg.font_size || 64) + 'px';
       text.style.fontFamily = resolveCssFontFamily(cfg.font_name);
@@ -1908,6 +2180,7 @@
       frame.style.padding = `${Math.round(cfg.box_border_w * 0.8)}px ${Math.round(cfg.box_border_w * 1.4)}px`;
       frame.style.background = cfg.box ? hexToRgba(bs.color, bs.opacity) : 'transparent';
       frame.style.border = cfg.box ? `3px solid ${hexToRgba(bs.color, Math.min(1, bs.opacity + 0.15))}` : 'none';
+      checkSafeZoneOverlap();
     }
 
     function previewHookJump() {
@@ -2168,12 +2441,67 @@
       }
     }
 
+    function getCanvasDimensions(aspect) {
+      const asp = aspect || editorState.aspect || '9:16';
+      if (asp === '1:1') return { w: 1080, h: 1080, aspect: '1:1', mult: 1.0, ratioStr: '1 / 1', label: '1:1 · 1080x1080' };
+      if (asp === '4:5') return { w: 1080, h: 1350, aspect: '4:5', mult: 0.8, ratioStr: '4 / 5', label: '4:5 · 1080x1350' };
+      return { w: 1080, h: 1920, aspect: '9:16', mult: 0.5625, ratioStr: '9 / 16', label: '9:16 · 1080x1920' };
+    }
+
+    function setAspectRatio(aspect) {
+      const valid = ['9:16', '4:5', '1:1'];
+      if (!valid.includes(aspect)) aspect = '9:16';
+      editorState.aspect = aspect;
+      const dims = getCanvasDimensions(aspect);
+      const frame = document.querySelector('.phone-frame');
+      const vCanvas = document.getElementById('virtual-canvas');
+      if (frame) {
+        frame.style.setProperty('--frame-aspect-ratio', dims.ratioStr);
+        frame.style.setProperty('--frame-ratio-mult', String(dims.mult));
+        frame.setAttribute('data-aspect', aspect);
+      }
+      if (vCanvas) {
+        vCanvas.style.setProperty('--canvas-height', dims.h + 'px');
+        vCanvas.style.height = dims.h + 'px';
+      }
+      updateAspectUI();
+      updateCanvasScale();
+      applySubtitlePosition(null, false);
+      renderSubtitleOverlay();
+      renderHookOverlay();
+      checkSafeZoneOverlap();
+      markEditorDirty();
+    }
+
+    function updateAspectUI() {
+      const cur = editorState.aspect || '9:16';
+      const dims = getCanvasDimensions(cur);
+      const badge = document.getElementById('ed-header-badge-aspect');
+      if (badge) badge.textContent = dims.label;
+
+      ['9:16', '4:5', '1:1'].forEach(a => {
+        const key = a.replace(':', '-');
+        const qBtn = document.getElementById('aspect-quick-' + key);
+        const dBtn = document.getElementById('aspect-detail-' + key);
+        const isActive = (a === cur);
+        if (qBtn) {
+          qBtn.classList.toggle('active', isActive);
+          qBtn.setAttribute('aria-pressed', String(isActive));
+        }
+        if (dBtn) {
+          dBtn.classList.toggle('active', isActive);
+          dBtn.setAttribute('aria-pressed', String(isActive));
+        }
+      });
+    }
+
     function updateCanvasScale() {
       const frame = document.querySelector('.phone-frame');
       if (!frame) return;
+      const dims = getCanvasDimensions();
       const rect = frame.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        const scale = Math.min(rect.width / 1080, rect.height / 1920);
+        const scale = Math.min(rect.width / dims.w, rect.height / dims.h);
         frame.style.setProperty('--canvas-scale', scale.toFixed(5));
       }
     }
@@ -2185,7 +2513,8 @@
           const w = entry.contentRect.width;
           const h = entry.contentRect.height;
           if (w > 0 && h > 0) {
-            entry.target.style.setProperty('--canvas-scale', Math.min(w / 1080, h / 1920).toFixed(5));
+            const dims = getCanvasDimensions();
+            entry.target.style.setProperty('--canvas-scale', Math.min(w / dims.w, h / dims.h).toFixed(5));
           }
         }
       });
@@ -2193,15 +2522,96 @@
       if (el) ro.observe(el);
     })();
 
-    function toggleSafeZone() {
-      editorState.safeZoneEnabled = !editorState.safeZoneEnabled;
+    const SAFEZONE_MODES = ['off', 'tiktok', 'reels', 'shorts'];
+    const SAFEZONE_CONFIG = {
+      off: { label: 'Area Aman: MATI', top: 0, bottom: 0, side: 0 },
+      tiktok: { label: 'Area Aman: TikTok', top: 0.12, bottom: 0.33, side: 0.06, topText: 'Area UI TikTok (~12%)', bottomText: 'Area UI TikTok (~33%)' },
+      reels: { label: 'Area Aman: Reels', top: 0.14, bottom: 0.35, side: 0.06, topText: 'Area UI Reels (~14%)', bottomText: 'Area UI Reels (~35%)' },
+      shorts: { label: 'Area Aman: Shorts', top: 0.15, bottom: 0.35, side: 0.03, topText: 'Area UI Shorts (~15%)', bottomText: 'Area UI Shorts (~35%)' }
+    };
+
+    function toggleSafeZone(targetMode) {
+      let nextMode;
+      if (targetMode && SAFEZONE_MODES.indexOf(targetMode) !== -1) {
+        nextMode = targetMode;
+      } else {
+        const curIdx = SAFEZONE_MODES.indexOf(editorState.safeZoneMode || 'off');
+        nextMode = SAFEZONE_MODES[(curIdx + 1) % SAFEZONE_MODES.length];
+      }
+      setSafeZoneMode(nextMode);
+    }
+
+    function setSafeZoneMode(mode) {
+      editorState.safeZoneMode = mode;
+      editorState.safeZoneEnabled = (mode !== 'off');
       const overlay = document.getElementById('ed-safezone-overlay');
       const btn = document.getElementById('ed-safezone-btn');
-      if (overlay) overlay.style.display = editorState.safeZoneEnabled ? 'block' : 'none';
+      const tagTop = document.getElementById('sz-tag-top');
+      const tagBottom = document.getElementById('sz-tag-bottom');
+      const cfg = SAFEZONE_CONFIG[mode] || SAFEZONE_CONFIG.off;
+
+      if (overlay) {
+        overlay.style.display = (mode !== 'off') ? 'block' : 'none';
+        overlay.className = 'safezone-overlay' + (mode !== 'off' ? ' sz-' + mode : '');
+      }
+      if (tagTop && cfg.topText) tagTop.textContent = cfg.topText;
+      if (tagBottom && cfg.bottomText) tagBottom.textContent = cfg.bottomText;
       if (btn) {
-        btn.textContent = editorState.safeZoneEnabled ? 'Area Aman: HIDUP' : 'Area Aman: MATI';
-        btn.classList.toggle('btn-primary', editorState.safeZoneEnabled);
-        btn.classList.toggle('btn-secondary', !editorState.safeZoneEnabled);
+        btn.textContent = cfg.label;
+        btn.classList.toggle('btn-primary', mode !== 'off');
+        btn.classList.toggle('btn-secondary', mode === 'off');
+        btn.title = (mode !== 'off')
+          ? 'Perkiraan area aman ' + mode.toUpperCase() + ' (pendekatan: atas ' + Math.round(cfg.top * 100) + '%, bawah ' + Math.round(cfg.bottom * 100) + '%, sisi ' + Math.round(cfg.side * 100) + '%)'
+          : 'Perkiraan area aman antarmuka (pendekatan) — Klik untuk beralih mode';
+      }
+      checkSafeZoneOverlap();
+    }
+
+    function checkSafeZoneOverlap() {
+      const hookFrame = document.getElementById('live-hook-frame');
+      const subFrame = document.getElementById('live-sub-frame');
+      const mode = editorState.safeZoneMode || 'off';
+
+      if (mode === 'off' || !editorState.safeZoneEnabled) {
+        if (hookFrame) hookFrame.classList.remove('outside-safezone');
+        if (subFrame) subFrame.classList.remove('outside-safezone');
+        return;
+      }
+
+      const cfg = SAFEZONE_CONFIG[mode];
+      const targetH = getCanvasDimensions().h;
+      const safeTop = targetH * cfg.top;
+      const safeBottom = targetH * (1 - cfg.bottom);
+      const safeLeft = 1080 * cfg.side;
+      const safeRight = 1080 * (1 - cfg.side);
+
+      // Check hook overlap
+      if (hookFrame && editorState.hookEnabled) {
+        const hcfg = hookCfg();
+        const fw = hookFrame.offsetWidth || 560;
+        const fh = hookFrame.offsetHeight || 120;
+        const hx = (hcfg.x !== null && hcfg.x !== undefined) ? hcfg.x : Math.round((1080 - fw) / 2);
+        const hy = (hcfg.y !== null && hcfg.y !== undefined) ? hcfg.y : Math.round(targetH * (hcfg.y_percent / 100));
+        const isOverlap = (hy < safeTop || (hy + fh) > safeBottom || hx < safeLeft || (hx + fw) > safeRight);
+        hookFrame.classList.toggle('outside-safezone', isOverlap);
+      } else if (hookFrame) {
+        hookFrame.classList.remove('outside-safezone');
+      }
+
+      // Check subtitle overlap
+      if (subFrame && editorState.subtitlesEnabled) {
+        const ml = (editorState.marginL !== undefined && editorState.marginL !== null) ? Number(editorState.marginL) : 60;
+        const mr = (editorState.marginR !== undefined && editorState.marginR !== null) ? Number(editorState.marginR) : 60;
+        const mv = (editorState.marginV !== undefined) ? Number(editorState.marginV) : 420;
+        const fh = subFrame.offsetHeight || 100;
+        const subLeft = ml;
+        const subRight = 1080 - mr;
+        const subBottom = targetH - mv;
+        const subTop = subBottom - fh;
+        const isOverlap = (subTop < safeTop || subBottom > safeBottom || subLeft < safeLeft || subRight > safeRight);
+        subFrame.classList.toggle('outside-safezone', isOverlap);
+      } else if (subFrame) {
+        subFrame.classList.remove('outside-safezone');
       }
     }
 
@@ -2212,7 +2622,7 @@
       const elStatus = document.getElementById('ed-header-badge-status');
       if (elNum) elNum.textContent = editorState.clipIdx;
       if (elScore) elScore.textContent = editorState.score || 0;
-      if (elDur) elDur.textContent = Math.max(0, editorState.end_s - editorState.start_s).toFixed(1);
+      if (elDur) elDur.textContent = getClipTotalDuration().toFixed(1);
       if (elStatus) {
         const isRendered = Boolean(clipsData[editorState.clipId] && clipsData[editorState.clipId].rendered);
         elStatus.textContent = isRendered ? 'Siap' : 'Draf';
@@ -2220,20 +2630,403 @@
       }
     }
 
-    function updateTrimUI() {
-      const dur = Math.max(0.1, editorState.duration || 30);
-      const startRel = Math.max(0, ((editorState.start_s || 0) - (editorState.clip_origin_start || 0)));
-      const endRel = Math.min(dur, Math.max(startRel + 0.1, ((editorState.end_s || 0) - (editorState.clip_origin_start || 0))));
-      const leftPct = Math.max(0, Math.min(100, (startRel / dur) * 100));
-      const rightPct = Math.max(0, Math.min(100, ((dur - endRel) / dur) * 100));
+    function getClipTotalDuration() {
+      if (editorState.segments && editorState.segments.length > 0) {
+        return editorState.segments.reduce((acc, s) => acc + Math.max(0, (parseFloat(s.end_s) || 0) - (parseFloat(s.start_s) || 0)), 0);
+      }
+      return Math.max(0, (editorState.end_s || 0) - (editorState.start_s || 0));
+    }
 
-      const container = document.getElementById('capcut-track-container');
-      if (container) {
-        container.style.setProperty('--trim-left', leftPct.toFixed(2) + '%');
-        container.style.setProperty('--trim-right', rightPct.toFixed(2) + '%');
+    function previewTimeToSourceTime(t) {
+      if (!editorState.segments || !editorState.segments.length) {
+        const base = (editorState.clip_origin_start !== undefined) ? editorState.clip_origin_start : (editorState.start_s || 0);
+        return base + (t || 0);
+      }
+      let acc = 0;
+      for (const s of editorState.segments) {
+        const d = Math.max(0, (parseFloat(s.end_s) || 0) - (parseFloat(s.start_s) || 0));
+        if (t <= acc + d + 1e-4) {
+          return s.start_s + Math.max(0, t - acc);
+        }
+        acc += d;
+      }
+      const last = editorState.segments[editorState.segments.length - 1];
+      return last ? last.end_s : (editorState.start_s || 0) + (t || 0);
+    }
+
+    function sourceTimeToPreviewTime(s) {
+      if (!editorState.segments || !editorState.segments.length) {
+        const base = (editorState.clip_origin_start !== undefined) ? editorState.clip_origin_start : (editorState.start_s || 0);
+        return Math.max(0, s - base);
+      }
+      let acc = 0;
+      for (const seg of editorState.segments) {
+        const d = Math.max(0, (parseFloat(seg.end_s) || 0) - (parseFloat(seg.start_s) || 0));
+        if (s < seg.start_s) return acc;
+        if (s <= seg.end_s) return acc + (s - seg.start_s);
+        acc += d;
+      }
+      return acc;
+    }
+
+    function getPlayheadSourceTime() {
+      const v = document.getElementById('ed-video');
+      const t = v ? (v.currentTime || 0) : 0;
+      return previewTimeToSourceTime(t);
+    }
+
+    function validateSegments(segments) {
+      if (!segments || !segments.length) return { ok: true, segments: null };
+      if (segments.length > 6) {
+        return { ok: false, error: 'Maksimal 6 segmen potongan.' };
+      }
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const s = parseFloat(seg.start_s);
+        const e = parseFloat(seg.end_s);
+        if (isNaN(s) || isNaN(e)) {
+          return { ok: false, error: `Waktu segmen #${i + 1} tidak valid.` };
+        }
+        if (s < 0) {
+          return { ok: false, error: `Waktu mulai segmen #${i + 1} tidak boleh negatif.` };
+        }
+        if (e - s < 1.0 - 1e-4) {
+          return { ok: false, error: `Setiap segmen minimal berdurasi 1.0 detik (segmen #${i + 1}: ${(e - s).toFixed(1)}s).` };
+        }
+        if (i > 0) {
+          const prev = segments[i - 1];
+          if (s < prev.end_s - 1e-4) {
+            return { ok: false, error: `Segmen #${i} dan #${i + 1} tumpang tindih.` };
+          }
+        }
+      }
+      return { ok: true, segments };
+    }
+
+    function mergeOverlappingSegments(segments, notify = true) {
+      if (!segments || segments.length <= 1) return segments;
+      segments.sort((a, b) => a.start_s - b.start_s);
+      const merged = [];
+      let didMerge = false;
+      let curr = { start_s: parseFloat(segments[0].start_s.toFixed(1)), end_s: parseFloat(segments[0].end_s.toFixed(1)) };
+      for (let i = 1; i < segments.length; i++) {
+        const next = segments[i];
+        if (next.start_s <= curr.end_s + 1e-4) {
+          curr.end_s = parseFloat(Math.max(curr.end_s, next.end_s).toFixed(1));
+          didMerge = true;
+        } else {
+          merged.push(curr);
+          curr = { start_s: parseFloat(next.start_s.toFixed(1)), end_s: parseFloat(next.end_s.toFixed(1)) };
+        }
+      }
+      merged.push(curr);
+      if (didMerge && notify) {
+        showToast('Potongan yang bertumpuk digabungkan secara otomatis.', 'normal');
+      }
+      return merged;
+    }
+
+    function renderSegmentsList() {
+      const container = document.getElementById('ed-segments-list');
+      const badgeCount = document.getElementById('segments-badge-count');
+      const totalDurEl = document.getElementById('segments-total-dur');
+      const btnMerge = document.getElementById('btn-merge-all');
+      const totalDur = getClipTotalDuration();
+
+      if (totalDurEl) totalDurEl.textContent = totalDur.toFixed(1) + 's';
+
+      if (!editorState.segments || editorState.segments.length === 0) {
+        if (badgeCount) badgeCount.textContent = '1 Rentang';
+        if (btnMerge) btnMerge.style.display = 'none';
+        if (container) {
+          container.innerHTML = `
+            <div class="segments-empty-hint">
+              Mode 1 rentang aktif. Gunakan <b>Pisah di playhead</b> atau <b>Tambah potongan</b> untuk membuat klip multi-segmen.
+            </div>
+          `;
+        }
+        return;
       }
 
-      const durVal = Math.max(0, (editorState.end_s || 0) - (editorState.start_s || 0)).toFixed(1);
+      if (badgeCount) badgeCount.textContent = `${editorState.segments.length} Potongan`;
+      if (btnMerge) btnMerge.style.display = 'inline-flex';
+
+      if (editorState.activeSegmentIdx >= editorState.segments.length) {
+        editorState.activeSegmentIdx = Math.max(0, editorState.segments.length - 1);
+      }
+
+      if (!container) return;
+      container.innerHTML = editorState.segments.map((seg, i) => {
+        const isActive = (i === editorState.activeSegmentIdx);
+        const segDur = Math.max(0, seg.end_s - seg.start_s);
+        return `
+          <div class="segment-item ${isActive ? 'is-active' : ''}" 
+               id="seg-row-${i}"
+               onclick="selectActiveSegment(${i}, event)">
+            <span class="seg-num-badge">#${i + 1}</span>
+            <div class="seg-field" onclick="event.stopPropagation()">
+              <label for="seg-start-${i}">Mulai</label>
+              <input type="number" id="seg-start-${i}" class="form-input form-input-sm mono seg-input" step="0.1" min="0" value="${seg.start_s.toFixed(1)}" onchange="onSegmentInputChange(${i}, 'start', this.value)" aria-label="Waktu mulai potongan #${i + 1}" />
+            </div>
+            <div class="seg-field" onclick="event.stopPropagation()">
+              <label for="seg-end-${i}">Selesai</label>
+              <input type="number" id="seg-end-${i}" class="form-input form-input-sm mono seg-input" step="0.1" min="0" value="${seg.end_s.toFixed(1)}" onchange="onSegmentInputChange(${i}, 'end', this.value)" aria-label="Waktu selesai potongan #${i + 1}" />
+            </div>
+            <span class="seg-dur mono">${segDur.toFixed(1)}s</span>
+            <button type="button" class="btn btn-sm btn-ghost seg-delete-btn" onclick="removeSegment(${i}, event)" title="Hapus potongan #${i + 1}" aria-label="Hapus potongan #${i + 1}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTimelineSegments() {
+      const track = document.getElementById('capcut-segments-track');
+      const trimRegion = document.getElementById('capcut-trim-active-region');
+      const handleIn = document.getElementById('trim-in-handle');
+      const handleOut = document.getElementById('trim-out-handle');
+      if (!track) return;
+
+      if (!editorState.segments || editorState.segments.length === 0) {
+        track.innerHTML = '';
+        track.style.display = 'none';
+        if (trimRegion) trimRegion.style.display = '';
+        if (handleIn) handleIn.style.display = '';
+        if (handleOut) handleOut.style.display = '';
+        return;
+      }
+
+      track.style.display = 'flex';
+      if (trimRegion) trimRegion.style.display = 'none';
+
+      const totalDur = getClipTotalDuration();
+      if (totalDur <= 0) return;
+
+      let cumPct = 0;
+      track.innerHTML = editorState.segments.map((seg, i) => {
+        const segDur = Math.max(0, seg.end_s - seg.start_s);
+        const widthPct = (segDur / totalDur) * 100;
+        const leftPct = cumPct;
+        cumPct += widthPct;
+        const isActive = (i === editorState.activeSegmentIdx);
+        return `
+          <div class="timeline-seg-block ${isActive ? 'is-active' : 'is-dimmed'}"
+               id="seg-block-${i}"
+               data-idx="${i}"
+               style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;"
+               onclick="selectActiveSegment(${i}, event)"
+               title="Potongan #${i + 1}: ${seg.start_s.toFixed(1)}s - ${seg.end_s.toFixed(1)}s (${segDur.toFixed(1)}s)">
+            <div class="timeline-seg-handle handle-left" onmousedown="startSegBlockDrag(${i}, 'start', event)" ontouchstart="startSegBlockDrag(${i}, 'start', event)" title="Tarik untuk ubah waktu mulai potongan #${i + 1}"></div>
+            <span class="timeline-seg-label mono">#${i + 1} (${segDur.toFixed(1)}s)</span>
+            <div class="timeline-seg-handle handle-right" onmousedown="startSegBlockDrag(${i}, 'end', event)" ontouchstart="startSegBlockDrag(${i}, 'end', event)" title="Tarik untuk ubah waktu selesai potongan #${i + 1}"></div>
+          </div>
+        `;
+      }).join('');
+
+      if (handleIn && handleOut) {
+        const activeSeg = editorState.segments[editorState.activeSegmentIdx || 0];
+        if (activeSeg) {
+          let startAcc = 0;
+          for (let k = 0; k < (editorState.activeSegmentIdx || 0); k++) {
+            startAcc += Math.max(0, editorState.segments[k].end_s - editorState.segments[k].start_s);
+          }
+          const endAcc = startAcc + Math.max(0, activeSeg.end_s - activeSeg.start_s);
+          const leftPct = (startAcc / totalDur) * 100;
+          const rightPct = Math.max(0, ((totalDur - endAcc) / totalDur) * 100);
+          const container = document.getElementById('capcut-track-container');
+          if (container) {
+            container.style.setProperty('--trim-left', leftPct.toFixed(2) + '%');
+            container.style.setProperty('--trim-right', rightPct.toFixed(2) + '%');
+          }
+        }
+      }
+    }
+
+    function selectActiveSegment(idx, event) {
+      if (event) event.stopPropagation();
+      if (!editorState.segments || !editorState.segments[idx]) return;
+      editorState.activeSegmentIdx = idx;
+
+      let previewSeek = 0;
+      for (let k = 0; k < idx; k++) {
+        previewSeek += Math.max(0, editorState.segments[k].end_s - editorState.segments[k].start_s);
+      }
+      const v = document.getElementById('ed-video');
+      if (v) {
+        v.currentTime = previewSeek;
+        updateTimelineDisplay();
+      }
+
+      updateTrimUI();
+    }
+
+    function onSegmentInputChange(idx, type, val) {
+      if (!editorState.segments || !editorState.segments[idx]) return;
+      const num = parseFloat(val);
+      if (isNaN(num)) return;
+      const seg = editorState.segments[idx];
+      if (type === 'start') {
+        seg.start_s = Math.max(0, parseFloat(num.toFixed(1)));
+        if (seg.start_s >= seg.end_s - 0.5) seg.end_s = parseFloat((seg.start_s + 1.0).toFixed(1));
+      } else {
+        seg.end_s = parseFloat(num.toFixed(1));
+        if (seg.end_s <= seg.start_s + 0.5) seg.start_s = Math.max(0, parseFloat((seg.end_s - 1.0).toFixed(1)));
+      }
+      editorState.segments = mergeOverlappingSegments(editorState.segments);
+      updateTrimUI();
+      markEditorDirty();
+    }
+
+    function splitSegmentAtPlayhead() {
+      const curS = parseFloat(getPlayheadSourceTime().toFixed(1));
+      let segs = editorState.segments ? [...editorState.segments] : [{ start_s: parseFloat(editorState.start_s.toFixed(1)), end_s: parseFloat(editorState.end_s.toFixed(1)) }];
+      if (segs.length >= 6) {
+        showToast('Maksimal 6 segmen potongan tercapai.', 'danger');
+        return;
+      }
+
+      let targetIdx = -1;
+      for (let i = 0; i < segs.length; i++) {
+        if (curS >= segs[i].start_s && curS <= segs[i].end_s) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx === -1) {
+        targetIdx = 0;
+        let minDiff = 999999;
+        for (let i = 0; i < segs.length; i++) {
+          const mid = (segs[i].start_s + segs[i].end_s) / 2;
+          const diff = Math.abs(curS - mid);
+          if (diff < minDiff) { minDiff = diff; targetIdx = i; }
+        }
+      }
+
+      const targetSeg = segs[targetIdx];
+      if (curS - targetSeg.start_s < 1.0 || targetSeg.end_s - curS < 1.0) {
+        showToast('Playhead harus berjarak minimal 1.0s dari batas potongan.', 'normal');
+        return;
+      }
+
+      const segA = { start_s: targetSeg.start_s, end_s: curS };
+      const segB = { start_s: curS, end_s: targetSeg.end_s };
+      segs.splice(targetIdx, 1, segA, segB);
+
+      editorState.segments = mergeOverlappingSegments(segs);
+      editorState.activeSegmentIdx = targetIdx + 1;
+      updateTrimUI();
+      markEditorDirty();
+      showToast(`Klip dipisah menjadi ${editorState.segments.length} potongan pada ${curS}s`, 'success');
+    }
+
+    function addSegmentFromPlayhead() {
+      const curS = parseFloat(getPlayheadSourceTime().toFixed(1));
+      let segs = editorState.segments ? [...editorState.segments] : [{ start_s: parseFloat(editorState.start_s.toFixed(1)), end_s: parseFloat(editorState.end_s.toFixed(1)) }];
+      if (segs.length >= 6) {
+        showToast('Maksimal 6 segmen potongan tercapai.', 'danger');
+        return;
+      }
+
+      const maxDur = editorState.source_duration || (editorState.clipId && clipsData[editorState.clipId] && clipsData[editorState.clipId].source_duration) || 600;
+      let newStart = curS;
+      let newEnd = parseFloat(Math.min(maxDur, curS + 5.0).toFixed(1));
+      if (newEnd - newStart < 1.0) {
+        newStart = Math.max(0, parseFloat((newEnd - 1.0).toFixed(1)));
+      }
+
+      segs.push({ start_s: newStart, end_s: newEnd });
+      editorState.segments = mergeOverlappingSegments(segs);
+      editorState.activeSegmentIdx = editorState.segments.length - 1;
+      updateTrimUI();
+      markEditorDirty();
+      showToast('Potongan baru berhasil ditambahkan.', 'success');
+    }
+
+    function removeSegment(idx, event) {
+      if (event) event.stopPropagation();
+      if (!editorState.segments || !editorState.segments[idx]) return;
+      editorState.segments.splice(idx, 1);
+      if (editorState.segments.length === 0) {
+        editorState.segments = null;
+        editorState.activeSegmentIdx = 0;
+      } else {
+        editorState.activeSegmentIdx = Math.max(0, idx - 1);
+      }
+      updateTrimUI();
+      markEditorDirty();
+      showToast('Potongan dihapus.', 'normal');
+    }
+
+    function mergeAllSegments() {
+      if (!editorState.segments || editorState.segments.length === 0) return;
+      const minS = Math.min(...editorState.segments.map(s => s.start_s));
+      const maxE = Math.max(...editorState.segments.map(s => s.end_s));
+      editorState.start_s = minS;
+      editorState.end_s = maxE;
+      editorState.segments = null;
+      editorState.activeSegmentIdx = 0;
+      updateTrimUI();
+      markEditorDirty();
+      showToast('Semua potongan digabung kembali menjadi 1 rentang tunggal.', 'normal');
+    }
+
+    let isSegBlockDragging = false;
+    let segDragInfo = null;
+
+    function startSegBlockDrag(idx, handleType, event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!editorState.segments || !editorState.segments[idx]) return;
+      isSegBlockDragging = true;
+      segDragInfo = { idx, handleType };
+
+      const track = document.getElementById('capcut-track-container');
+      if (!track) return;
+
+      const totalDur = getClipTotalDuration();
+
+      const onMove = (e) => {
+        if (!isSegBlockDragging || !segDragInfo) return;
+        const clientX = e.clientX || (e.touches && e.touches[0] && e.touches[0].clientX);
+        if (clientX === undefined) return;
+        const rect = track.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const previewTime = frac * totalDur;
+        const sourceTime = parseFloat(previewTimeToSourceTime(previewTime).toFixed(1));
+        const seg = editorState.segments[segDragInfo.idx];
+        if (!seg) return;
+
+        if (segDragInfo.handleType === 'start') {
+          seg.start_s = Math.min(seg.end_s - 1.0, Math.max(0, sourceTime));
+        } else {
+          seg.end_s = Math.max(seg.start_s + 1.0, sourceTime);
+        }
+        updateTrimUI();
+        markEditorDirty();
+      };
+
+      const onUp = () => {
+        if (isSegBlockDragging && editorState.segments) {
+          editorState.segments = mergeOverlappingSegments(editorState.segments);
+          updateTrimUI();
+        }
+        isSegBlockDragging = false;
+        segDragInfo = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('touchmove', onMove);
+      window.addEventListener('touchend', onUp);
+    }
+
+    function updateTrimUI() {
+      const durVal = getClipTotalDuration().toFixed(1);
       const bIn = document.getElementById('trim-badge-in');
       const bOut = document.getElementById('trim-badge-out');
       const bDur = document.getElementById('trim-badge-dur');
@@ -2241,25 +3034,67 @@
       const inpEnd = document.getElementById('trim-end-input');
       const durCalc = document.getElementById('trim-dur-val');
 
-      if (bIn) bIn.textContent = (editorState.start_s || 0).toFixed(1) + 's';
-      if (bOut) bOut.textContent = (editorState.end_s || 0).toFixed(1) + 's';
+      if (editorState.segments && editorState.segments.length > 0) {
+        if (editorState.activeSegmentIdx >= editorState.segments.length) {
+          editorState.activeSegmentIdx = 0;
+        }
+        const activeSeg = editorState.segments[editorState.activeSegmentIdx] || editorState.segments[0];
+        if (bIn) bIn.textContent = activeSeg.start_s.toFixed(1) + 's';
+        if (bOut) bOut.textContent = activeSeg.end_s.toFixed(1) + 's';
+        if (inpStart) inpStart.value = activeSeg.start_s.toFixed(1);
+        if (inpEnd) inpEnd.value = activeSeg.end_s.toFixed(1);
+        renderTimelineSegments();
+      } else {
+        const dur = Math.max(0.1, editorState.duration || 30);
+        const startRel = Math.max(0, ((editorState.start_s || 0) - (editorState.clip_origin_start || 0)));
+        const endRel = Math.min(dur, Math.max(startRel + 0.1, ((editorState.end_s || 0) - (editorState.clip_origin_start || 0))));
+        const leftPct = Math.max(0, Math.min(100, (startRel / dur) * 100));
+        const rightPct = Math.max(0, Math.min(100, ((dur - endRel) / dur) * 100));
+
+        const container = document.getElementById('capcut-track-container');
+        if (container) {
+          container.style.setProperty('--trim-left', leftPct.toFixed(2) + '%');
+          container.style.setProperty('--trim-right', rightPct.toFixed(2) + '%');
+        }
+
+        if (bIn) bIn.textContent = (editorState.start_s || 0).toFixed(1) + 's';
+        if (bOut) bOut.textContent = (editorState.end_s || 0).toFixed(1) + 's';
+        if (inpStart) inpStart.value = (editorState.start_s || 0).toFixed(1);
+        if (inpEnd) inpEnd.value = (editorState.end_s || 0).toFixed(1);
+        renderTimelineSegments();
+      }
+
       if (bDur) bDur.textContent = durVal + 's';
-      if (inpStart) inpStart.value = (editorState.start_s || 0).toFixed(1);
-      if (inpEnd) inpEnd.value = (editorState.end_s || 0).toFixed(1);
       if (durCalc) durCalc.textContent = durVal + 's';
 
       const durHeader = document.getElementById('ed-header-clip-dur');
       if (durHeader) durHeader.textContent = durVal;
+
+      renderSegmentsList();
     }
 
     function onTrimInputChange(type, val) {
       const num = parseFloat(val);
       if (isNaN(num)) return;
-      if (type === 'start') {
-        editorState.start_s = Math.max(0, num);
-        if (editorState.start_s >= editorState.end_s) editorState.end_s = editorState.start_s + 1;
+      if (editorState.segments && editorState.segments.length > 0) {
+        const seg = editorState.segments[editorState.activeSegmentIdx || 0];
+        if (seg) {
+          if (type === 'start') {
+            seg.start_s = Math.max(0, parseFloat(num.toFixed(1)));
+            if (seg.start_s >= seg.end_s - 0.5) seg.end_s = parseFloat((seg.start_s + 1.0).toFixed(1));
+          } else {
+            seg.end_s = parseFloat(num.toFixed(1));
+            if (seg.end_s <= seg.start_s + 0.5) seg.start_s = Math.max(0, parseFloat((seg.end_s - 1.0).toFixed(1)));
+          }
+          editorState.segments = mergeOverlappingSegments(editorState.segments);
+        }
       } else {
-        editorState.end_s = Math.max(editorState.start_s + 0.5, num);
+        if (type === 'start') {
+          editorState.start_s = Math.max(0, num);
+          if (editorState.start_s >= editorState.end_s) editorState.end_s = editorState.start_s + 1;
+        } else {
+          editorState.end_s = Math.max(editorState.start_s + 0.5, num);
+        }
       }
       updateTrimUI();
       markEditorDirty();
@@ -2283,20 +3118,39 @@
         if (clientX === undefined) return;
         const rect = track.getBoundingClientRect();
         const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const dur = editorState.duration || 30;
-        const currentRelTime = frac * dur;
-        const absTime = (editorState.clip_origin_start || 0) + currentRelTime;
 
-        if (activeTrimHandle === 'in') {
-          editorState.start_s = Math.min(editorState.end_s - 0.5, Math.max(0, parseFloat(absTime.toFixed(1))));
+        if (editorState.segments && editorState.segments.length > 0) {
+          const totalDur = getClipTotalDuration();
+          const previewTime = frac * totalDur;
+          const sourceTime = parseFloat(previewTimeToSourceTime(previewTime).toFixed(1));
+          const seg = editorState.segments[editorState.activeSegmentIdx || 0];
+          if (seg) {
+            if (activeTrimHandle === 'in') {
+              seg.start_s = Math.min(seg.end_s - 1.0, Math.max(0, sourceTime));
+            } else {
+              seg.end_s = Math.max(seg.start_s + 1.0, sourceTime);
+            }
+          }
         } else {
-          editorState.end_s = Math.max(editorState.start_s + 0.5, parseFloat(absTime.toFixed(1)));
+          const dur = editorState.duration || 30;
+          const currentRelTime = frac * dur;
+          const absTime = (editorState.clip_origin_start || 0) + currentRelTime;
+
+          if (activeTrimHandle === 'in') {
+            editorState.start_s = Math.min(editorState.end_s - 0.5, Math.max(0, parseFloat(absTime.toFixed(1))));
+          } else {
+            editorState.end_s = Math.max(editorState.start_s + 0.5, parseFloat(absTime.toFixed(1)));
+          }
         }
         updateTrimUI();
         markEditorDirty();
       };
 
       const onUp = () => {
+        if (isTrimDragging && editorState.segments) {
+          editorState.segments = mergeOverlappingSegments(editorState.segments);
+          updateTrimUI();
+        }
         isTrimDragging = false;
         activeTrimHandle = null;
         window.removeEventListener('pointermove', onMove);
@@ -2314,11 +3168,33 @@
     async function saveClipTrim() {
       const clipId = editorState.clipId;
       if (!clipId) return;
+
+      if (editorState.segments && editorState.segments.length > 0) {
+        editorState.segments = mergeOverlappingSegments(editorState.segments, false);
+        const val = validateSegments(editorState.segments);
+        if (!val.ok) {
+          showToast(val.error, 'danger');
+          return;
+        }
+      }
+
+      const effStart = (editorState.segments && editorState.segments.length > 0)
+        ? Math.min(...editorState.segments.map(s => s.start_s))
+        : editorState.start_s;
+      const effEnd = (editorState.segments && editorState.segments.length > 0)
+        ? Math.max(...editorState.segments.map(s => s.end_s))
+        : editorState.end_s;
+
       try {
+        const payload = {
+          start_s: effStart,
+          end_s: effEnd,
+          segments: (editorState.segments && editorState.segments.length > 0) ? editorState.segments : null
+        };
         const res = await fetch('/api/clips/' + clipId, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ start_s: editorState.start_s, end_s: editorState.end_s }),
+          body: JSON.stringify(payload),
         });
         if (!res.ok) {
           const err = await res.json();
@@ -2329,12 +3205,19 @@
         if (clipsData[clipId]) {
           clipsData[clipId].start_s = data.start_s;
           clipsData[clipId].end_s = data.end_s;
+          clipsData[clipId].duration = data.duration;
+          clipsData[clipId].segments = data.segments;
           clipsData[clipId].rendered = false;
           clipsData[clipId].status = 'draft';
         }
-        patchClipCard(clipId);
+        editorState.start_s = data.start_s;
+        editorState.end_s = data.end_s;
+        editorState.segments = data.segments || null;
+        patchClipCard(clipsData[clipId] || clipId);
         renderClipRail();
         updateHeaderBadges();
+        updateTrimUI();
+        await loadEditorVideo(clipId);
         showToast('Pemangkasan disimpan! Render lama dibatalkan (draf).', 'success');
       } catch (err) {
         showToast('Gagal simpan trim: ' + err.message, 'danger');
@@ -2347,7 +3230,15 @@
       const clips = Object.values(clipsData).sort((a, b) => a.idx - b.idx);
       rail.innerHTML = clips.map(c => {
         const isActive = c.id === editorState.clipId;
-        const dur = Math.max(1, Math.round((c.end_s || c.end || 0) - (c.start_s || c.start || 0)));
+        let dur = 0;
+        if (c.segments && c.segments.length > 0) {
+          dur = Math.round(c.segments.reduce((acc, s) => acc + (s.end_s - s.start_s), 0));
+        } else if (typeof c.duration === 'number') {
+          dur = Math.round(c.duration);
+        } else {
+          dur = Math.round((c.end_s || c.end || 0) - (c.start_s || c.start || 0));
+        }
+        dur = Math.max(1, dur);
         const isRendered = Boolean(c.rendered);
         const statusText = isRendered ? 'Siap' : 'Draf';
         const statusClass = isRendered ? 'is-ready' : 'is-draft';
@@ -2442,6 +3333,14 @@
       if (!clip) return;
       if (clip.start_s !== undefined) editorState.start_s = clip.start_s;
       if (clip.end_s !== undefined) editorState.end_s = clip.end_s;
+      if (clip.segments !== undefined) {
+        editorState.segments = (Array.isArray(clip.segments) && clip.segments.length > 0)
+          ? clip.segments.map(s => ({ start_s: parseFloat(s.start_s), end_s: parseFloat(s.end_s) }))
+          : null;
+      }
+      if (clip.source_duration) {
+        editorState.source_duration = parseFloat(clip.source_duration);
+      }
       if (clip.caption !== undefined) {
         editorState.caption = clip.caption;
         const edCapInput = document.getElementById('ed-caption-input');
@@ -2462,6 +3361,14 @@
 
       if (st.hook) {
         editorState.hookConfig = Object.assign({}, editorState.hookConfig || {}, st.hook);
+        if (st.hook.hook_enabled !== undefined) editorState.hookEnabled = Boolean(st.hook.hook_enabled);
+        if (st.hook.x !== undefined && st.hook.x !== null && !isNaN(Number(st.hook.x))) {
+          editorState.hookConfig.x = Math.round(Number(st.hook.x));
+        }
+        if (st.hook.y !== undefined && st.hook.y !== null && !isNaN(Number(st.hook.y))) {
+          editorState.hookConfig.y = Math.round(Number(st.hook.y));
+        }
+        if (st.hook.font_size) editorState.hookConfig.font_size = parseInt(st.hook.font_size, 10);
         syncHookUIFromState();
       }
       if (st.subtitle) {
@@ -2482,7 +3389,15 @@
         if (sub.box !== undefined) editorState.boxBg = Boolean(sub.box);
         if (sub.box_color) editorState.boxColor = sub.box_color;
         if (sub.box_opacity !== undefined) editorState.boxOpacity = sub.box_opacity;
-        if (sub.margin_v !== undefined) editorState.marginV = sub.margin_v;
+        if (sub.margin_v !== undefined && sub.margin_v !== null && !isNaN(Number(sub.margin_v))) {
+          editorState.marginV = Math.max(0, Math.min(1920, Math.round(Number(sub.margin_v))));
+        }
+        if (sub.margin_l !== undefined && sub.margin_l !== null && !isNaN(Number(sub.margin_l))) {
+          editorState.marginL = Math.max(0, Math.min(1080, Math.round(Number(sub.margin_l))));
+        }
+        if (sub.margin_r !== undefined && sub.margin_r !== null && !isNaN(Number(sub.margin_r))) {
+          editorState.marginR = Math.max(0, Math.min(1080, Math.round(Number(sub.margin_r))));
+        }
         syncUIFromState();
       }
       if (st.video) {
@@ -2490,6 +3405,10 @@
         if (vid.layout_mode) setLayoutMode(vid.layout_mode);
         if (vid.pan_x !== undefined) setPanX(vid.pan_x);
         if (vid.background_blur !== undefined) setBackgroundBlur(vid.background_blur);
+        if (vid.aspect) setAspectRatio(vid.aspect);
+        else setAspectRatio('9:16');
+      } else {
+        setAspectRatio('9:16');
       }
       if (st.audio) {
         const aud = st.audio;
@@ -2506,6 +3425,7 @@
       return {
         hook: {
           hook_text: editorState.hook,
+          hook_enabled: Boolean(editorState.hookEnabled),
           font_size: hcfg.font_size,
           font_color: hcfg.font_color,
           highlight_color: hcfg.highlight_color,
@@ -2525,6 +3445,8 @@
           y_percent: hcfg.y_percent,
           display_seconds: hcfg.display_seconds,
           font_name: hcfg.font_name,
+          x: (hcfg.x !== null && hcfg.x !== undefined && !isNaN(hcfg.x)) ? Math.round(Number(hcfg.x)) : undefined,
+          y: (hcfg.y !== null && hcfg.y !== undefined && !isNaN(hcfg.y)) ? Math.round(Number(hcfg.y)) : undefined,
         },
         subtitle: {
           subtitles_enabled: Boolean(editorState.subtitlesEnabled),
@@ -2546,10 +3468,14 @@
           box: Boolean(editorState.boxBg),
           box_color: editorState.boxColor,
           box_opacity: editorState.boxOpacity ?? 0.65,
-          margin_v: editorState.marginV || 420,
+          alignment: 2,
+          margin_l: (editorState.marginL !== undefined && editorState.marginL !== null) ? Math.max(0, Math.min(1080, Math.round(Number(editorState.marginL)))) : 60,
+          margin_r: (editorState.marginR !== undefined && editorState.marginR !== null) ? Math.max(0, Math.min(1080, Math.round(Number(editorState.marginR)))) : 60,
+          margin_v: (editorState.marginV !== undefined && editorState.marginV !== null) ? Math.max(0, Math.min(1920, Math.round(Number(editorState.marginV)))) : 420,
           words_override: editorState.words_override || [],
         },
         video: {
+          aspect: editorState.aspect || '9:16',
           face_tracking: Boolean(editorState.faceTracking),
           dynamic_zoom: Boolean(editorState.dynamicZoom),
           background_blur: editorState.backgroundBlur,
@@ -2567,6 +3493,12 @@
     async function persistClipStateSilently(clipId) {
       if (!clipId) return;
       const overrides = buildStyleOverridesPayload();
+      const effStart = (editorState.segments && editorState.segments.length > 0)
+        ? Math.min(...editorState.segments.map(s => s.start_s))
+        : editorState.start_s;
+      const effEnd = (editorState.segments && editorState.segments.length > 0)
+        ? Math.max(...editorState.segments.map(s => s.end_s))
+        : editorState.end_s;
       try {
         await fetch('/api/clips/' + clipId, {
           method: 'PATCH',
@@ -2575,8 +3507,9 @@
             style_overrides: overrides,
             words_override: editorState.words_override,
             caption: editorState.caption,
-            start_s: editorState.start_s,
-            end_s: editorState.end_s
+            start_s: effStart,
+            end_s: effEnd,
+            segments: (editorState.segments && editorState.segments.length > 0) ? editorState.segments : null
           })
         });
         if (clipsData[clipId]) {
@@ -2595,6 +3528,12 @@
       if (btn) btn.disabled = true;
       try {
         const overrides = buildStyleOverridesPayload();
+        const effStart = (editorState.segments && editorState.segments.length > 0)
+          ? Math.min(...editorState.segments.map(s => s.start_s))
+          : editorState.start_s;
+        const effEnd = (editorState.segments && editorState.segments.length > 0)
+          ? Math.max(...editorState.segments.map(s => s.end_s))
+          : editorState.end_s;
         const res = await fetch('/api/clips/' + clipId, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -2602,8 +3541,9 @@
             style_overrides: overrides,
             words_override: editorState.words_override,
             caption: editorState.caption,
-            start_s: editorState.start_s,
-            end_s: editorState.end_s
+            start_s: effStart,
+            end_s: effEnd,
+            segments: (editorState.segments && editorState.segments.length > 0) ? editorState.segments : null
           })
         });
         if (res.ok) {
@@ -2612,12 +3552,19 @@
             clipsData[clipId] = Object.assign(clipsData[clipId], data, {
               hook: editorState.hook,
               caption: editorState.caption,
+              segments: data.segments,
+              duration: data.duration,
             });
           }
+          editorState.segments = data.segments || null;
+          editorState.start_s = data.start_s;
+          editorState.end_s = data.end_s;
           editorState.dirty = false;
           syncDirtyBadge();
           renderClipRail();
           updateHeaderBadges();
+          updateTrimUI();
+          patchClipCard(clipsData[clipId] || clipId);
           showToast('Perubahan klip berhasil disimpan!', 'success');
         } else {
           showToast('Gagal menyimpan setelan klip.', 'danger');
@@ -2655,10 +3602,19 @@
       editorState.position = 'bottom';
       editorState.customPosY = 82;
       editorState.marginV = 420;
+      editorState.marginL = 60;
+      editorState.marginR = 60;
+      setAspectRatio('9:16');
+      selectCanvasElement(null);
 
       const clip = clipsData[clipId] || {};
       editorState.start_s = clip.start_s !== undefined ? clip.start_s : (clip.start || 0);
       editorState.end_s = clip.end_s !== undefined ? clip.end_s : ((clip.start_s || 0) + (duration || 30));
+      editorState.segments = (Array.isArray(clip.segments) && clip.segments.length > 0)
+        ? JSON.parse(JSON.stringify(clip.segments))
+        : null;
+      editorState.activeSegmentIdx = 0;
+      editorState.source_duration = clip.source_duration || 0;
       editorState.clip_origin_start = editorState.start_s;
       editorState.clip_origin_end = editorState.end_s;
 
@@ -2667,7 +3623,7 @@
       if (ftBtn) { ftBtn.textContent = '👤 Face Track: ON'; ftBtn.classList.add('active-toggle'); ftBtn.setAttribute('aria-pressed', 'true'); }
       if (ftChk) { ftChk.checked = true; }
       document.getElementById('ed-title').textContent = 'Atur gaya klip #' + idx;
-      document.getElementById('ed-subtitle').textContent = 'Skor ' + (score || 0) + '/100 · ' + (duration || 0) + ' detik';
+      document.getElementById('ed-subtitle').textContent = 'Skor ' + (score || 0) + '/100 · ' + (getClipTotalDuration().toFixed(0)) + ' detik';
       
       const clipCaption = (clip.caption && clip.caption.trim()) || effectiveHook || '';
       editorState.caption = clipCaption;
@@ -2711,6 +3667,8 @@
       loadClipWords(clipId);
       loadClipFaceTrack(clipId);
       loadBgmTracks();
+      renderBrandKitGallery();
+      checkSafeZoneOverlap();
       document.getElementById('editor-modal').classList.add('open');
       const edBody = document.querySelector('.editor-body');
       if (edBody) edBody.scrollTop = 0;
@@ -2733,17 +3691,56 @@
         editorState.words = tranData.words || [];
         editorState.wordsLoaded = true;
 
+        if (clipData.segments !== undefined) {
+          editorState.segments = (Array.isArray(clipData.segments) && clipData.segments.length > 0)
+            ? clipData.segments.map(s => ({ start_s: parseFloat(s.start_s), end_s: parseFloat(s.end_s) }))
+            : null;
+        }
+        if (clipData.source_duration) {
+          editorState.source_duration = parseFloat(clipData.source_duration);
+        }
+        if (clipsData[clipId]) {
+          clipsData[clipId].segments = clipData.segments;
+          clipsData[clipId].duration = clipData.duration;
+          clipsData[clipId].source_duration = clipData.source_duration;
+        }
+
+        (tranData.words || []).forEach((w, idx) => { w.i = idx; });
+        editorState.words = tranData.words || [];
+        editorState.wordsLoaded = true;
+
+        if (clipData.segments !== undefined) {
+          editorState.segments = (Array.isArray(clipData.segments) && clipData.segments.length > 0)
+            ? clipData.segments.map(s => ({ start_s: parseFloat(s.start_s), end_s: parseFloat(s.end_s) }))
+            : null;
+        }
+        if (clipData.source_duration) {
+          editorState.source_duration = parseFloat(clipData.source_duration);
+        }
+        if (clipsData[clipId]) {
+          clipsData[clipId].segments = clipData.segments;
+          clipsData[clipId].duration = clipData.duration;
+          clipsData[clipId].source_duration = clipData.source_duration;
+        }
+
         const overrides = clipData.words_override || (clipData.style_overrides && clipData.style_overrides.subtitle && clipData.style_overrides.subtitle.words_override) || [];
         editorState.words_override = overrides;
         editorState.words_override_map = {};
         overrides.forEach(item => {
-          editorState.words_override_map[item.i] = item.text;
-          if (editorState.words[item.i]) {
-            editorState.words[item.i].text = item.text;
+          if (item && item.i !== undefined) {
+            const entry = { i: parseInt(item.i, 10) };
+            if (typeof item.text === 'string') entry.text = item.text;
+            if (item.highlight === true) entry.highlight = true;
+            if (typeof item.color === 'string' && item.color) entry.color = item.color;
+            editorState.words_override_map[entry.i] = entry;
+            if (editorState.words[entry.i] && entry.text !== undefined) {
+              editorState.words[entry.i].text = entry.text;
+            }
           }
         });
 
         hydrateEditorFromClip(clipData);
+        updateHeaderBadges();
         updateTrimUI();
         renderTranscriptPanel();
         renderSubtitleOverlay();
@@ -2754,6 +3751,21 @@
       }
     }
 
+    function escapeRegExp(str) {
+      return (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function syncWordsOverrideArray() {
+      editorState.words_override = Object.keys(editorState.words_override_map).map(k => {
+        const entry = editorState.words_override_map[k];
+        const out = { i: parseInt(k, 10) };
+        if (typeof entry.text === 'string') out.text = entry.text;
+        if (entry.highlight === true) out.highlight = true;
+        if (typeof entry.color === 'string' && entry.color) out.color = entry.color;
+        return out;
+      });
+    }
+
     function renderTranscriptPanel() {
       const container = document.getElementById('ed-transcript-words');
       if (!container) return;
@@ -2761,21 +3773,242 @@
         container.innerHTML = '<span style="color:var(--text-muted); font-size:13px;">(Tidak ada kata terdeteksi di klip ini)</span>';
         return;
       }
+      const sStart = editorState.selectedWordStart;
+      const sEnd = editorState.selectedWordEnd;
       container.innerHTML = editorState.words.map((w, idx) => {
-        const isEdited = editorState.words_override_map[idx] !== undefined;
-        const isSelected = editorState.selectedWordIdx === idx;
+        const ovr = editorState.words_override_map[idx];
+        const isEdited = Boolean(ovr && ovr.text !== undefined);
+        const isHighlighted = Boolean(ovr && (ovr.highlight || ovr.color));
+        const customColor = (ovr && ovr.color) ? ovr.color : null;
+        const isSelected = (sStart !== undefined && sEnd !== undefined)
+          ? (idx >= Math.min(sStart, sEnd) && idx <= Math.max(sStart, sEnd))
+          : (editorState.selectedWordIdx === idx);
         const text = esc(w.text);
-        return `<span class="script-word ${isEdited ? 'is-edited' : ''} ${isSelected ? 'is-selected' : ''}" 
+        const styleAttr = customColor ? `style="--word-hl: ${customColor}; border-color: ${customColor};"` : '';
+        return `<span class="script-word ${isEdited ? 'is-edited' : ''} ${isHighlighted ? 'is-highlighted' : ''} ${isSelected ? 'is-selected' : ''}" 
                       id="word-chip-${idx}" 
                       data-idx="${idx}" 
-                      onclick="onScriptWordClick(${idx})" 
-                      ondblclick="onScriptWordDblClick(${idx})"
-                      title="Detik ${w.start}s - ${w.end}s">${text}</span>`;
+                      ${styleAttr}
+                      onclick="onScriptWordClick(${idx}, event)" 
+                      ondblclick="onScriptWordDblClick(${idx}, event)"
+                      oncontextmenu="onScriptWordContextMenu(${idx}, event)"
+                      title="Detik ${w.start}s - ${w.end}s (Klik-kanan atau ★ untuk sorot)"><span class="script-word-text">${text}</span><button type="button" class="script-word-hl-btn ${isHighlighted ? 'is-active' : ''}" onclick="toggleWordHighlightBtn(${idx}, event)" title="${isHighlighted ? 'Hapus sorotan kata' : 'Sorot kata (highlight)'}">★</button></span>`;
       }).join(' ');
+      updateScriptSearchCount();
     }
 
-    function onScriptWordClick(idx) {
-      editorState.selectedWordIdx = idx;
+    function onScriptWordContextMenu(idx, event) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      toggleWordHighlight(idx);
+    }
+
+    function toggleWordHighlightBtn(idx, event) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      toggleWordHighlight(idx);
+    }
+
+    function toggleWordHighlight(idx) {
+      if (idx < 0 || !editorState.words || !editorState.words[idx]) return;
+      const cur = editorState.words_override_map[idx];
+      const isCurrentlyHl = Boolean(cur && (cur.highlight || cur.color));
+      if (isCurrentlyHl) {
+        if (cur) {
+          delete cur.highlight;
+          delete cur.color;
+          if (cur.text === undefined) delete editorState.words_override_map[idx];
+        }
+      } else {
+        if (!editorState.words_override_map[idx]) {
+          editorState.words_override_map[idx] = { i: idx };
+        }
+        editorState.words_override_map[idx].highlight = true;
+      }
+      syncWordsOverrideArray();
+      renderTranscriptPanel();
+      renderSubtitleOverlay();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+      const wTxt = editorState.words[idx].text;
+      showToast(isCurrentlyHl ? `Sorotan kata "${wTxt}" dilepas` : `Kata "${wTxt}" ditandai sorotan`, 'normal');
+    }
+
+    function clearAllWordHighlights() {
+      let count = 0;
+      Object.keys(editorState.words_override_map).forEach(k => {
+        const cur = editorState.words_override_map[k];
+        if (cur.highlight || cur.color) {
+          delete cur.highlight;
+          delete cur.color;
+          count++;
+          if (cur.text === undefined) delete editorState.words_override_map[k];
+        }
+      });
+      if (count === 0) {
+        showToast('Tidak ada penanda sorotan aktif', 'normal');
+        return;
+      }
+      syncWordsOverrideArray();
+      renderTranscriptPanel();
+      renderSubtitleOverlay();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+      showToast(`${count} penanda sorotan kata dihapus`, 'success');
+    }
+
+    function onWordHighlightColorChange(val) {
+      if (!val) return;
+      const hexColor = toHexColor(val, '#FFD400');
+      editorState.highlightColor = hexColor;
+      const hlInp = document.getElementById('ed-word-highlight-color');
+      if (hlInp && hlInp.value !== hexColor) hlInp.value = hexColor;
+      const hex = document.getElementById('ed-word-highlight-color-hex');
+      if (hex) hex.textContent = hexColor.toUpperCase();
+      const chipHex = document.getElementById('ed-color-chip-hex');
+      if (chipHex) chipHex.textContent = hexColor.toUpperCase();
+      const chip = document.getElementById('ed-color-chip');
+      if (chip && chip.value !== hexColor) chip.value = hexColor;
+      renderTranscriptPanel();
+      renderSubtitleOverlay();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+    }
+
+    function onScriptSearchInput(val) {
+      updateScriptSearchCount();
+    }
+
+    function updateScriptSearchCount() {
+      const inp = document.getElementById('script-search-input');
+      const countEl = document.getElementById('script-search-count');
+      if (!inp || !countEl) return;
+      const q = inp.value.trim().toLowerCase();
+      if (!q || !editorState.words || !editorState.words.length) {
+        countEl.textContent = '';
+        return;
+      }
+      const matches = editorState.words.filter(w => (w.text || '').toLowerCase().includes(q));
+      countEl.textContent = matches.length ? `${matches.length} ditemukan` : '0';
+    }
+
+    function replaceWordNext() {
+      const searchInp = document.getElementById('script-search-input');
+      const replaceInp = document.getElementById('script-replace-input');
+      if (!searchInp) return;
+      const q = searchInp.value.trim();
+      if (!q) {
+        showToast('Masukkan kata yang ingin dicari', 'normal');
+        searchInp.focus();
+        return;
+      }
+      const rep = replaceInp ? replaceInp.value : '';
+      if (!editorState.words || !editorState.words.length) return;
+
+      const qLower = q.toLowerCase();
+      const curIdx = editorState.selectedWordIdx >= 0 ? editorState.selectedWordIdx : -1;
+      let targetIdx = -1;
+
+      if (curIdx >= 0 && (editorState.words[curIdx].text || '').toLowerCase().includes(qLower)) {
+        targetIdx = curIdx;
+      } else {
+        for (let i = curIdx + 1; i < editorState.words.length; i++) {
+          if ((editorState.words[i].text || '').toLowerCase().includes(qLower)) {
+            targetIdx = i;
+            break;
+          }
+        }
+        if (targetIdx === -1) {
+          for (let i = 0; i <= curIdx; i++) {
+            if ((editorState.words[i].text || '').toLowerCase().includes(qLower)) {
+              targetIdx = i;
+              break;
+            }
+          }
+        }
+      }
+
+      if (targetIdx === -1) {
+        showToast(`Kata "${q}" tidak ditemukan`, 'normal');
+        return;
+      }
+
+      const oldText = editorState.words[targetIdx].text;
+      const regex = new RegExp(escapeRegExp(q), 'i');
+      const newText = oldText.replace(regex, rep);
+
+      editorState.words[targetIdx].text = newText;
+      if (!editorState.words_override_map[targetIdx]) {
+        editorState.words_override_map[targetIdx] = { i: targetIdx };
+      }
+      editorState.words_override_map[targetIdx].text = newText;
+      syncWordsOverrideArray();
+
+      onScriptWordClick(targetIdx);
+      const chip = document.getElementById('word-chip-' + targetIdx);
+      if (chip) chip.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      renderTranscriptPanel();
+      renderSubtitleOverlay();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+      updateScriptSearchCount();
+      showToast(`Kata #${targetIdx + 1} diganti: "${oldText}" → "${newText}"`, 'success');
+    }
+
+    function replaceAllWords() {
+      const searchInp = document.getElementById('script-search-input');
+      const replaceInp = document.getElementById('script-replace-input');
+      if (!searchInp) return;
+      const q = searchInp.value.trim();
+      if (!q) {
+        showToast('Masukkan kata yang ingin dicari', 'normal');
+        searchInp.focus();
+        return;
+      }
+      const rep = replaceInp ? replaceInp.value : '';
+      if (!editorState.words || !editorState.words.length) return;
+
+      const qLower = q.toLowerCase();
+      const regex = new RegExp(escapeRegExp(q), 'gi');
+      let count = 0;
+
+      editorState.words.forEach((w, idx) => {
+        if ((w.text || '').toLowerCase().includes(qLower)) {
+          const oldText = w.text;
+          const newText = oldText.replace(regex, rep);
+          if (oldText !== newText) {
+            w.text = newText;
+            if (!editorState.words_override_map[idx]) {
+              editorState.words_override_map[idx] = { i: idx };
+            }
+            editorState.words_override_map[idx].text = newText;
+            count++;
+          }
+        }
+      });
+
+      if (count === 0) {
+        showToast(`Kata "${q}" tidak ditemukan di klip aktif`, 'normal');
+        return;
+      }
+
+      syncWordsOverrideArray();
+      renderTranscriptPanel();
+      renderSubtitleOverlay();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+      updateScriptSearchCount();
+      showToast(`${count} kata berhasil diganti dengan "${rep}"`, 'success');
+    }
+
+    function onScriptWordClick(idx, event) {
+      if (event && event.shiftKey && editorState.selectedWordIdx >= 0) {
+        editorState.selectedWordStart = Math.min(editorState.selectedWordIdx, idx);
+        editorState.selectedWordEnd = Math.max(editorState.selectedWordIdx, idx);
+      } else {
+        editorState.selectedWordIdx = idx;
+        editorState.selectedWordStart = idx;
+        editorState.selectedWordEnd = idx;
+      }
       const w = editorState.words[idx];
       if (!w) return;
 
@@ -2790,20 +4023,33 @@
       const info = document.getElementById('script-selected-word-info');
       const time = document.getElementById('script-selected-word-time');
       const inp = document.getElementById('script-word-edit-input');
-      if (info) info.textContent = `Kata #${idx + 1}: "${w.text}"`;
-      if (time) time.textContent = `${w.start.toFixed(2)}s – ${w.end.toFixed(2)}s`;
+      const sStart = editorState.selectedWordStart;
+      const sEnd = editorState.selectedWordEnd;
+      if (sStart !== undefined && sEnd !== undefined && sStart !== sEnd) {
+        const wA = editorState.words[sStart];
+        const wB = editorState.words[sEnd];
+        if (info) info.textContent = `Kata #${sStart + 1}–#${sEnd + 1}: "${wA.text} ... ${wB.text}"`;
+        if (time) time.textContent = `${wA.start.toFixed(2)}s – ${wB.end.toFixed(2)}s`;
+      } else {
+        if (info) info.textContent = `Kata #${idx + 1}: "${w.text}"`;
+        if (time) time.textContent = `${w.start.toFixed(2)}s – ${w.end.toFixed(2)}s`;
+      }
       if (inp) {
         inp.value = w.text;
         inp.focus();
       }
 
       document.querySelectorAll('.script-word').forEach(el => {
-        el.classList.toggle('is-selected', parseInt(el.dataset.idx, 10) === idx);
+        const i = parseInt(el.dataset.idx, 10);
+        const inRange = (sStart !== undefined && sEnd !== undefined)
+          ? (i >= Math.min(sStart, sEnd) && i <= Math.max(sStart, sEnd))
+          : (i === idx);
+        el.classList.toggle('is-selected', inRange);
       });
     }
 
-    function onScriptWordDblClick(idx) {
-      onScriptWordClick(idx);
+    function onScriptWordDblClick(idx, event) {
+      onScriptWordClick(idx, event);
       const inp = document.getElementById('script-word-edit-input');
       if (inp) { inp.focus(); inp.select(); }
     }
@@ -2819,12 +4065,12 @@
       const newText = inp.value.trim();
       if (!newText) return;
 
-      editorState.words_override_map[idx] = newText;
+      if (!editorState.words_override_map[idx]) {
+        editorState.words_override_map[idx] = { i: idx };
+      }
+      editorState.words_override_map[idx].text = newText;
       editorState.words[idx].text = newText;
-      editorState.words_override = Object.keys(editorState.words_override_map).map(k => ({
-        i: parseInt(k, 10),
-        text: editorState.words_override_map[k]
-      }));
+      syncWordsOverrideArray();
 
       renderTranscriptPanel();
       renderSubtitleOverlay();
@@ -2839,18 +4085,69 @@
         return;
       }
       const w = editorState.words[idx];
-      const baseStart = editorState.clip_origin_start || 0;
-      if (type === 'start') {
-        editorState.start_s = parseFloat((baseStart + w.start).toFixed(2));
-        if (editorState.start_s >= editorState.end_s) editorState.end_s = editorState.start_s + 1;
-        showToast(`Mulai diset ke ${w.start.toFixed(2)}s ("${w.text}")`, 'normal');
+      const srcStart = parseFloat(previewTimeToSourceTime(w.start).toFixed(2));
+      const srcEnd = parseFloat(previewTimeToSourceTime(w.end).toFixed(2));
+
+      if (editorState.segments && editorState.segments.length > 0) {
+        const seg = editorState.segments[editorState.activeSegmentIdx || 0];
+        if (seg) {
+          if (type === 'start') {
+            seg.start_s = srcStart;
+            if (seg.start_s >= seg.end_s - 0.5) seg.end_s = parseFloat((seg.start_s + 1.0).toFixed(1));
+            showToast(`Mulai potongan diset ke ${w.start.toFixed(2)}s ("${w.text}")`, 'normal');
+          } else {
+            seg.end_s = srcEnd;
+            if (seg.end_s <= seg.start_s + 0.5) seg.start_s = Math.max(0, parseFloat((seg.end_s - 1.0).toFixed(1)));
+            showToast(`Selesai potongan diset ke ${w.end.toFixed(2)}s ("${w.text}")`, 'normal');
+          }
+          editorState.segments = mergeOverlappingSegments(editorState.segments);
+        }
       } else {
-        editorState.end_s = parseFloat((baseStart + w.end).toFixed(2));
-        if (editorState.end_s <= editorState.start_s) editorState.start_s = Math.max(0, editorState.end_s - 1);
-        showToast(`Akhir diset ke ${w.end.toFixed(2)}s ("${w.text}")`, 'normal');
+        const baseStart = editorState.clip_origin_start || 0;
+        if (type === 'start') {
+          editorState.start_s = parseFloat((baseStart + w.start).toFixed(2));
+          if (editorState.start_s >= editorState.end_s) editorState.end_s = editorState.start_s + 1;
+          showToast(`Mulai diset ke ${w.start.toFixed(2)}s ("${w.text}")`, 'normal');
+        } else {
+          editorState.end_s = parseFloat((baseStart + w.end).toFixed(2));
+          if (editorState.end_s <= editorState.start_s) editorState.start_s = Math.max(0, editorState.end_s - 1);
+          showToast(`Akhir diset ke ${w.end.toFixed(2)}s ("${w.text}")`, 'normal');
+        }
       }
       updateTrimUI();
       markEditorDirty();
+    }
+
+    function addSegmentFromSelectedWords() {
+      const startIdx = (editorState.selectedWordStart !== undefined && editorState.selectedWordStart >= 0) ? editorState.selectedWordStart : editorState.selectedWordIdx;
+      const endIdx = (editorState.selectedWordEnd !== undefined && editorState.selectedWordEnd >= 0) ? editorState.selectedWordEnd : editorState.selectedWordIdx;
+      if (startIdx < 0 || !editorState.words[startIdx]) {
+        showToast('Pilih kata pada transkrip terlebih dahulu.', 'normal');
+        return;
+      }
+      const minI = Math.min(startIdx, endIdx);
+      const maxI = Math.max(startIdx, endIdx);
+      const wA = editorState.words[minI];
+      const wB = editorState.words[maxI];
+
+      let segs = editorState.segments ? [...editorState.segments] : [{ start_s: parseFloat(editorState.start_s.toFixed(1)), end_s: parseFloat(editorState.end_s.toFixed(1)) }];
+      if (segs.length >= 6) {
+        showToast('Maksimal 6 segmen potongan tercapai.', 'danger');
+        return;
+      }
+
+      let srcStart = parseFloat(previewTimeToSourceTime(wA.start).toFixed(1));
+      let srcEnd = parseFloat(previewTimeToSourceTime(wB.end).toFixed(1));
+      if (srcEnd - srcStart < 1.0) {
+        srcEnd = parseFloat((srcStart + 1.0).toFixed(1));
+      }
+
+      segs.push({ start_s: srcStart, end_s: srcEnd });
+      editorState.segments = mergeOverlappingSegments(segs);
+      editorState.activeSegmentIdx = editorState.segments.length - 1;
+      updateTrimUI();
+      markEditorDirty();
+      showToast('Momen dari pilihan kata berhasil ditambahkan sebagai potongan baru!', 'success');
     }
 
     async function saveWordsOverrideExplicit() {
@@ -3201,14 +4498,18 @@
       const v = document.getElementById('ed-video');
       const el = document.getElementById('live-sub-text');
       const box = document.getElementById('live-sub-box');
+      const frame = document.getElementById('live-sub-frame');
       if (!el || !box) return;
 
-      if (!editorState.subtitlesEnabled) {
+      const isSelected = (canvasSelectedElement === 'subtitle');
+      if (!editorState.subtitlesEnabled && !isSelected) {
         box.style.display = 'none';
         return;
       }
       box.style.display = 'flex';
-      applySubtitlePosition(editorState.customPosY || 82, false);
+      box.style.opacity = editorState.subtitlesEnabled ? '1' : '0.38';
+      if (frame) frame.classList.toggle('is-disabled', !editorState.subtitlesEnabled);
+      applySubtitlePosition(null, false);
 
       const ow = editorState.outlineW || 0;
       el.style.textShadow = buildTextShadow(ow, editorState.outlineColor, editorState.subShadow || 0, '#000000');
@@ -3262,6 +4563,10 @@
           return '';
         }
 
+        const globalIdx = (w.i !== undefined) ? w.i : editorState.words.indexOf(w);
+        const ovr = (globalIdx >= 0) ? editorState.words_override_map[globalIdx] : null;
+        const wordOverrideColor = ovr ? (ovr.color || (ovr.highlight ? (editorState.highlightColor || '#FFD400') : null)) : null;
+
         const rawText = editorState.allCaps ? (w.text || '').toUpperCase() : (w.text || '');
         let wordAnimClass = '';
         if (isCurrent && !lineMode) {
@@ -3269,19 +4574,25 @@
           else if (tMode === 'word_slide') wordAnimClass = 'anim-word-slide';
         }
 
-        let style = `color: ${editorState.textColor};`;
+        let style = `color: ${wordOverrideColor || editorState.textColor};`;
+        if (wordOverrideColor && !isCurrent) {
+          style += ` font-weight: 800;`;
+        }
+
         if (hlType === 'background' && isCurrent) {
-          style = `background: ${editorState.highlightColor}; color: #ffffff; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); font-weight: 800;`;
+          const bgCol = wordOverrideColor || editorState.highlightColor;
+          style = `background: ${bgCol}; color: #ffffff; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); font-weight: 800;`;
         } else if (hlType === 'current' && isCurrent) {
-          style = `color: ${editorState.highlightColor}; font-weight: 800;`;
+          style = `color: ${wordOverrideColor || editorState.highlightColor}; font-weight: 800;`;
         } else if (hlType === 'upto' && (isCurrent || isPast)) {
-          style = `color: ${editorState.highlightColor}; font-weight: 800;`;
+          style = `color: ${wordOverrideColor || editorState.highlightColor}; font-weight: 800;`;
         }
 
         return `<span class="sub-word ${wordAnimClass}" style="${style}">${esc(rawText)}</span>`;
       });
 
       el.innerHTML = parts.filter(Boolean).join(' ');
+      checkSafeZoneOverlap();
     }
 
     // CapCut-Style Timeline Utilities
@@ -3690,25 +5001,45 @@
       renderSubtitleOverlay();
     }
 
+    let canvasDirectManipulationInitialized = false;
+    let canvasSelectedElement = null; // 'hook' | 'subtitle' | null
+
+    function getSubtitleDx() {
+      const ml = (editorState.marginL !== undefined && editorState.marginL !== null) ? Number(editorState.marginL) : 60;
+      const mr = (editorState.marginR !== undefined && editorState.marginR !== null) ? Number(editorState.marginR) : 60;
+      if (ml >= 60 || mr < 60) {
+        return ml - 60;
+      }
+      return 60 - mr;
+    }
+
     function applySubtitlePosition(posY, updateState = true) {
       const box = document.getElementById('live-sub-box');
-      const badge = document.getElementById('sub-drag-badge');
       if (!box) return;
-      const clampedY = Math.max(12, Math.min(88, posY));
-      box.style.top = clampedY.toFixed(1) + '%';
-      box.style.transform = 'translateY(-50%)';
-      box.style.bottom = 'auto';
-      if (badge) {
-        badge.textContent = `↕ ${Math.round(clampedY)}%`;
-      }
-      if (updateState) {
+      const targetH = getCanvasDimensions().h;
+      if (posY !== null && posY !== undefined) {
+        const clampedY = Math.max(12, Math.min(88, posY));
         editorState.customPosY = clampedY;
-        editorState.marginV = Math.max(100, Math.min(1720, Math.round(1920 * (1 - clampedY / 100))));
-        if (Math.abs(clampedY - 82) <= 3) {
+        editorState.marginV = Math.max(0, Math.min(targetH, Math.round(targetH * (1 - clampedY / 100))));
+      } else if (editorState.marginV !== undefined) {
+        editorState.customPosY = Math.max(12, Math.min(88, (1 - editorState.marginV / targetH) * 100));
+      }
+      const mv = (editorState.marginV !== undefined) ? Math.max(0, Math.min(targetH, Math.round(Number(editorState.marginV)))) : 420;
+      const ml = (editorState.marginL !== undefined && editorState.marginL !== null) ? Math.max(0, Math.min(1080, Math.round(Number(editorState.marginL)))) : 60;
+      const mr = (editorState.marginR !== undefined && editorState.marginR !== null) ? Math.max(0, Math.min(1080, Math.round(Number(editorState.marginR)))) : 60;
+      box.style.bottom = mv + 'px';
+      box.style.top = 'auto';
+      box.style.left = ml + 'px';
+      box.style.right = mr + 'px';
+      box.style.transform = 'none';
+
+      if (updateState) {
+        const yPct = editorState.customPosY || 82;
+        if (Math.abs(yPct - 82) <= 3) {
           editorState.position = 'bottom';
-        } else if (Math.abs(clampedY - 50) <= 3) {
+        } else if (Math.abs(yPct - 50) <= 3) {
           editorState.position = 'center';
-        } else if (Math.abs(clampedY - 18) <= 3) {
+        } else if (Math.abs(yPct - 18) <= 3) {
           editorState.position = 'top';
         } else {
           editorState.position = 'custom';
@@ -3718,6 +5049,7 @@
           if (btn) btn.classList.toggle('active', editorState.position === p);
         });
       }
+      checkSafeZoneOverlap();
     }
 
     function setSubtitlePosition(pos) {
@@ -3726,76 +5058,591 @@
       if (pos === 'top') targetY = 18;
       else if (pos === 'center' || pos === 'middle') targetY = 50;
       else if (pos === 'bottom') targetY = 82;
+      editorState.marginL = 60;
+      editorState.marginR = 60;
       applySubtitlePosition(targetY, true);
-      const frame = document.getElementById('live-sub-frame');
-      if (frame) frame.classList.add('selected');
+      selectCanvasElement('subtitle');
     }
 
-    let subtitleDragInitialized = false;
+    function hideSnapGuides() {
+      const gv = document.getElementById('canvas-snap-guide-v');
+      const gh = document.getElementById('canvas-snap-guide-h');
+      const subG = document.getElementById('sub-snap-guide-h');
+      if (gv) gv.style.display = 'none';
+      if (gh) gh.style.display = 'none';
+      if (subG) subG.style.display = 'none';
+    }
+
+    function selectCanvasElement(type) {
+      canvasSelectedElement = type;
+      const hookFrame = document.getElementById('live-hook-frame');
+      const subFrame = document.getElementById('live-sub-frame');
+      const tb = document.getElementById('canvas-floating-toolbar');
+      const sizeInput = document.getElementById('cft-size-input');
+      const label = document.getElementById('cft-label');
+      const hideBtn = document.getElementById('cft-btn-hide');
+      const hideText = document.getElementById('cft-hide-text');
+
+      if (hookFrame) {
+        const isH = type === 'hook';
+        hookFrame.classList.toggle('selected', isH);
+        hookFrame.classList.toggle('canvas-selected', isH);
+      }
+      if (subFrame) {
+        const isS = type === 'subtitle';
+        subFrame.classList.toggle('selected', isS);
+        subFrame.classList.toggle('canvas-selected', isS);
+      }
+
+      if (!type) {
+        if (tb) tb.style.display = 'none';
+        hideSnapGuides();
+        renderHookOverlay();
+        renderSubtitleOverlay();
+        return;
+      }
+
+      if (tb) tb.style.display = 'flex';
+
+      if (type === 'hook') {
+        if (label) label.textContent = 'Hook';
+        const cfg = hookCfg();
+        if (sizeInput) {
+          sizeInput.min = 24;
+          sizeInput.max = 220;
+          sizeInput.value = cfg.font_size || 64;
+        }
+        const isHidden = !editorState.hookEnabled;
+        if (hideBtn) hideBtn.classList.toggle('is-hidden', isHidden);
+        if (hideText) hideText.textContent = isHidden ? 'Munculkan' : 'Sembunyikan';
+      } else if (type === 'subtitle') {
+        if (label) label.textContent = 'Subtitle';
+        if (sizeInput) {
+          sizeInput.min = 24;
+          sizeInput.max = 160;
+          sizeInput.value = editorState.fontSize || 75;
+        }
+        const isHidden = !editorState.subtitlesEnabled;
+        if (hideBtn) hideBtn.classList.toggle('is-hidden', isHidden);
+        if (hideText) hideText.textContent = isHidden ? 'Munculkan' : 'Sembunyikan';
+      }
+      updateCanvasToolbarPosition();
+      renderHookOverlay();
+      renderSubtitleOverlay();
+    }
+
+    function updateCanvasToolbarPosition() {
+      const tb = document.getElementById('canvas-floating-toolbar');
+      if (!tb || !canvasSelectedElement) return;
+
+      const hookBox = document.getElementById('live-hook-box');
+      const hookFrame = document.getElementById('live-hook-frame');
+      const subBox = document.getElementById('live-sub-box');
+      const subFrame = document.getElementById('live-sub-frame');
+
+      let targetCenterX = 540;
+      let targetTop = 100;
+
+      if (canvasSelectedElement === 'hook' && hookBox && hookFrame) {
+        const cfg = hookCfg();
+        const fw = hookFrame.offsetWidth || 560;
+        const fh = hookFrame.offsetHeight || 120;
+        const hx = (cfg.x !== null && cfg.x !== undefined) ? cfg.x : Math.round((1080 - fw) / 2);
+        const hy = (cfg.y !== null && cfg.y !== undefined) ? cfg.y : Math.round(1920 * (cfg.y_percent / 100));
+        targetCenterX = hx + fw / 2;
+        targetTop = hy - 72;
+        if (targetTop < 30) targetTop = hy + fh + 20;
+      } else if (canvasSelectedElement === 'subtitle' && subBox && subFrame) {
+        const ml = (editorState.marginL !== undefined && editorState.marginL !== null) ? Number(editorState.marginL) : 60;
+        const mr = (editorState.marginR !== undefined && editorState.marginR !== null) ? Number(editorState.marginR) : 60;
+        targetCenterX = ml + (1080 - ml - mr) / 2;
+        const mv = (editorState.marginV !== undefined) ? editorState.marginV : 420;
+        const fh = subFrame.offsetHeight || 100;
+        const boxTop = 1920 - mv - fh;
+        targetTop = boxTop - 72;
+        if (targetTop < 30) targetTop = boxTop + fh + 20;
+      }
+
+      targetCenterX = Math.max(260, Math.min(820, Math.round(targetCenterX)));
+      targetTop = Math.max(20, Math.min(1840, Math.round(targetTop)));
+      tb.style.left = targetCenterX + 'px';
+      tb.style.top = targetTop + 'px';
+      tb.style.transform = 'translateX(-50%)';
+    }
+
+    function canvasToolbarChangeFontSize(delta) {
+      if (!canvasSelectedElement) return;
+      if (canvasSelectedElement === 'hook') {
+        const cfg = hookCfg();
+        const cur = cfg.font_size || 64;
+        const n = Math.max(24, Math.min(220, cur + delta));
+        onHookFontSizeInput(n);
+      } else if (canvasSelectedElement === 'subtitle') {
+        const cur = editorState.fontSize || 75;
+        const n = Math.max(24, Math.min(160, cur + delta));
+        setFontSize(n);
+        const sl = document.getElementById('ed-font-size-range');
+        if (sl) sl.value = n;
+        setControlValue('ed-font-size-val', n);
+      }
+      const sizeInput = document.getElementById('cft-size-input');
+      if (sizeInput) {
+        sizeInput.value = (canvasSelectedElement === 'hook') ? (hookCfg().font_size) : (editorState.fontSize);
+      }
+      updateCanvasToolbarPosition();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+    }
+
+    function canvasToolbarSetFontSize(val) {
+      const num = parseInt(val, 10);
+      if (isNaN(num)) return;
+      if (canvasSelectedElement === 'hook') {
+        const n = Math.max(24, Math.min(220, num));
+        onHookFontSizeInput(n);
+      } else if (canvasSelectedElement === 'subtitle') {
+        const n = Math.max(24, Math.min(160, num));
+        setFontSize(n);
+        const sl = document.getElementById('ed-font-size-range');
+        if (sl) sl.value = n;
+        setControlValue('ed-font-size-val', n);
+      }
+      updateCanvasToolbarPosition();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+    }
+
+    function canvasToolbarToggleHide() {
+      if (!canvasSelectedElement) return;
+      if (canvasSelectedElement === 'hook') {
+        toggleHookEnabled(!editorState.hookEnabled);
+        const chk = document.getElementById('ed-hook-enabled');
+        if (chk) chk.checked = editorState.hookEnabled;
+      } else if (canvasSelectedElement === 'subtitle') {
+        toggleSubtitlesEnabled(!editorState.subtitlesEnabled);
+        const chk = document.getElementById('ed-subtitles-enabled');
+        if (chk) chk.checked = editorState.subtitlesEnabled;
+      }
+      selectCanvasElement(canvasSelectedElement);
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+    }
+
+    function canvasToolbarResetPos() {
+      if (!canvasSelectedElement) return;
+      const targetH = getCanvasDimensions().h;
+      if (canvasSelectedElement === 'hook') {
+        const frame = document.getElementById('live-hook-frame');
+        const fw = frame ? (frame.offsetWidth || 560) : 560;
+        editorState.hookConfig.x = Math.round((1080 - fw) / 2);
+        editorState.hookConfig.y = Math.round(targetH * (hookCfg().y_percent / 100)) || Math.round(targetH * 0.12);
+        renderHookOverlay();
+      } else if (canvasSelectedElement === 'subtitle') {
+        editorState.marginL = 60;
+        editorState.marginR = 60;
+        editorState.marginV = Math.min(420, Math.round(targetH * 0.22));
+        applySubtitlePosition(82, true);
+        renderSubtitleOverlay();
+      }
+      updateCanvasToolbarPosition();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+    }
+
     function initSubtitleDrag() {
-      const frame = document.getElementById('live-sub-frame');
-      const box = document.getElementById('live-sub-box');
-      const phone = document.querySelector('.phone-frame');
-      const snapGuide = document.getElementById('sub-snap-guide-h');
-      if (!frame || !box || !phone) return;
+      initCanvasDirectManipulation();
+    }
 
-      if (subtitleDragInitialized) return;
-      subtitleDragInitialized = true;
+    function initCanvasDirectManipulation() {
+      const virtualCanvas = document.getElementById('virtual-canvas');
+      const hookFrame = document.getElementById('live-hook-frame');
+      const subFrame = document.getElementById('live-sub-frame');
+      if (!virtualCanvas || !hookFrame || !subFrame) return;
+      if (canvasDirectManipulationInitialized) return;
+      canvasDirectManipulationInitialized = true;
 
-      let isDragging = false;
-      let startY = 0;
-      let startPosY = 82;
-
-      phone.addEventListener('pointerdown', (e) => {
-        if (!frame.contains(e.target)) {
-          frame.classList.remove('selected');
+      // 1. Selection & Deselection
+      virtualCanvas.addEventListener('pointerdown', (e) => {
+        const isInsideHook = hookFrame.contains(e.target);
+        const isInsideSub = subFrame.contains(e.target);
+        const isInsideToolbar = document.getElementById('canvas-floating-toolbar') && document.getElementById('canvas-floating-toolbar').contains(e.target);
+        if (!isInsideHook && !isInsideSub && !isInsideToolbar) {
+          selectCanvasElement(null);
         }
       });
 
+      // Hook element click / drag
+      setupElementDirectManipulation('hook', hookFrame, document.getElementById('live-hook-box'));
+      // Subtitle element click / drag
+      setupElementDirectManipulation('subtitle', subFrame, document.getElementById('live-sub-box'));
+
+      // Wheel handler for selected element (Requirement 3b)
+      virtualCanvas.addEventListener('wheel', (e) => {
+        if (!canvasSelectedElement) return;
+        const activeFrame = canvasSelectedElement === 'hook' ? hookFrame : subFrame;
+        const rect = activeFrame.getBoundingClientRect();
+        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 2;
+          const dir = e.deltaY < 0 ? 1 : -1;
+          canvasToolbarChangeFontSize(dir * step);
+          const badge = document.getElementById(canvasSelectedElement === 'hook' ? 'hook-size-badge' : 'sub-size-badge');
+          if (badge) {
+            const sz = canvasSelectedElement === 'hook' ? hookCfg().font_size : editorState.fontSize;
+            badge.textContent = sz + ' px';
+            badge.style.display = 'block';
+            clearTimeout(badge._timer);
+            badge._timer = setTimeout(() => { badge.style.display = 'none'; }, 900);
+          }
+        }
+      }, { passive: false });
+
+      // Keyboard nudge & Esc handler (Requirement 4)
+      window.addEventListener('keydown', (e) => {
+        const modal = document.getElementById('editor-modal');
+        if (!modal || !modal.classList.contains('open')) return;
+        if (e.key === 'Escape') {
+          selectCanvasElement(null);
+          return;
+        }
+        if (!canvasSelectedElement) return;
+        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable)) {
+          return;
+        }
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          const targetH = getCanvasDimensions().h;
+          if (canvasSelectedElement === 'hook') {
+            const cfg = hookCfg();
+            const fw = hookFrame.offsetWidth || 560;
+            let hx = (cfg.x !== null && cfg.x !== undefined) ? cfg.x : Math.round((1080 - fw) / 2);
+            let hy = (cfg.y !== null && cfg.y !== undefined) ? cfg.y : Math.round(targetH * (cfg.y_percent / 100));
+            if (e.key === 'ArrowLeft') hx -= step;
+            if (e.key === 'ArrowRight') hx += step;
+            if (e.key === 'ArrowUp') hy -= step;
+            if (e.key === 'ArrowDown') hy += step;
+            editorState.hookConfig.x = Math.max(10, Math.min(1080 - fw - 10, Math.round(hx)));
+            editorState.hookConfig.y = Math.max(10, Math.min(targetH - 80, Math.round(hy)));
+            renderHookOverlay();
+          } else if (canvasSelectedElement === 'subtitle') {
+            let dx = getSubtitleDx();
+            let mv = (editorState.marginV !== undefined) ? editorState.marginV : 420;
+            if (e.key === 'ArrowLeft') dx -= step;
+            if (e.key === 'ArrowRight') dx += step;
+            if (e.key === 'ArrowUp') mv += step;
+            if (e.key === 'ArrowDown') mv -= step;
+            editorState.marginL = Math.max(0, Math.min(1080, Math.round(60 + dx)));
+            editorState.marginR = Math.max(0, Math.min(1080, Math.round(60 - dx)));
+            editorState.marginV = Math.max(0, Math.min(targetH, Math.round(mv)));
+            applySubtitlePosition(null, true);
+            renderSubtitleOverlay();
+          }
+          updateCanvasToolbarPosition();
+          markEditorDirty();
+          persistClipStateSilently(editorState.clipId);
+        }
+      });
+    }
+
+    function setupElementDirectManipulation(type, frame, box) {
+      if (!frame || !box) return;
+      const virtualCanvas = document.getElementById('virtual-canvas');
+      const snapGuideV = document.getElementById('canvas-snap-guide-v');
+      const snapGuideH = document.getElementById('canvas-snap-guide-h');
+      const sizeBadge = document.getElementById(type === 'hook' ? 'hook-size-badge' : 'sub-size-badge');
+
+      // Click to select & Drag
       frame.addEventListener('pointerdown', (e) => {
-        frame.classList.add('selected');
-        isDragging = true;
-        startY = e.clientY;
-        startPosY = editorState.customPosY || 82;
+        if (frame.classList.contains('canvas-inline-editing')) return;
+        selectCanvasElement(type);
+        if (e.target.classList.contains('canvas-handle')) return; // handled by handle listener
+
+        const canvasRect = virtualCanvas.getBoundingClientRect();
+        const scale = canvasRect.width / 1080;
+        const startX = (e.clientX - canvasRect.left) / scale;
+        const startY = (e.clientY - canvasRect.top) / scale;
+        const targetH = getCanvasDimensions().h;
+
+        let origX, origY, origDx, origMarginV;
+        if (type === 'hook') {
+          const cfg = hookCfg();
+          const fw = frame.offsetWidth || 560;
+          origX = (cfg.x !== null && cfg.x !== undefined) ? cfg.x : Math.round((1080 - fw) / 2);
+          origY = (cfg.y !== null && cfg.y !== undefined) ? cfg.y : Math.round(targetH * (cfg.y_percent / 100));
+        } else {
+          origDx = getSubtitleDx();
+          origMarginV = (editorState.marginV !== undefined) ? editorState.marginV : 420;
+        }
+
+        let isDragging = true;
         box.classList.add('is-dragging');
         try { frame.setPointerCapture(e.pointerId); } catch (_) {}
         e.preventDefault();
         e.stopPropagation();
-      });
 
-      frame.addEventListener('pointermove', (e) => {
-        if (!isDragging) return;
-        const deltaY = e.clientY - startY;
-        const phoneRect = phone.getBoundingClientRect();
-        if (!phoneRect.height) return;
-        const deltaPct = (deltaY / phoneRect.height) * 100;
-        let newY = startPosY + deltaPct;
+        const onMove = (moveEv) => {
+          if (!isDragging) return;
+          const curRect = virtualCanvas.getBoundingClientRect();
+          const curScale = curRect.width / 1080;
+          const curX = (moveEv.clientX - curRect.left) / curScale;
+          const curY = (moveEv.clientY - curRect.top) / curScale;
+          const deltaX = curX - startX;
+          const deltaY = curY - startY;
 
-        if (Math.abs(newY - 50) < 2.5) {
-          newY = 50;
-          if (snapGuide) snapGuide.style.display = 'block';
-        } else {
-          if (snapGuide) snapGuide.style.display = 'none';
-        }
-
-        applySubtitlePosition(newY, true);
-        e.preventDefault();
-      });
-
-      const endDrag = (e) => {
-        if (!isDragging) return;
-        isDragging = false;
-        box.classList.remove('is-dragging');
-        if (snapGuide) snapGuide.style.display = 'none';
-        try {
-          if (e && e.pointerId && frame.hasPointerCapture(e.pointerId)) {
-            frame.releasePointerCapture(e.pointerId);
+          if (type === 'hook') {
+            const fw = frame.offsetWidth || 560;
+            let nx = origX + deltaX;
+            let ny = origY + deltaY;
+            // Snap horizontal center
+            const centerX = nx + fw / 2;
+            if (Math.abs(centerX - 540) <= 8) {
+              nx = 540 - fw / 2;
+              if (snapGuideV) snapGuideV.style.display = 'block';
+            } else {
+              if (snapGuideV) snapGuideV.style.display = 'none';
+            }
+            // Snap vertical default
+            const defY = Math.round(targetH * (hookCfg().y_percent / 100)) || Math.round(targetH * 0.12);
+            if (Math.abs(ny - defY) <= 8) {
+              ny = defY;
+              if (snapGuideH) {
+                snapGuideH.style.top = defY + 'px';
+                snapGuideH.style.display = 'block';
+              }
+            } else {
+              if (snapGuideH) snapGuideH.style.display = 'none';
+            }
+            nx = Math.max(10, Math.min(1080 - fw - 10, nx));
+            ny = Math.max(10, Math.min(targetH - 80, ny));
+            editorState.hookConfig.x = Math.round(nx);
+            editorState.hookConfig.y = Math.round(ny);
+            renderHookOverlay();
+          } else {
+            let ndx = origDx + deltaX;
+            let nmv = origMarginV - deltaY;
+            // Snap horizontal center
+            if (Math.abs(ndx) <= 8) {
+              ndx = 0;
+              if (snapGuideV) snapGuideV.style.display = 'block';
+            } else {
+              if (snapGuideV) snapGuideV.style.display = 'none';
+            }
+            // Snap vertical bottom/center
+            const defMv = 420;
+            const midMv = Math.round(targetH / 2);
+            if (Math.abs(nmv - defMv) <= 8) {
+              nmv = defMv;
+              if (snapGuideH) {
+                snapGuideH.style.top = (targetH - defMv) + 'px';
+                snapGuideH.style.display = 'block';
+              }
+            } else if (Math.abs(nmv - midMv) <= 8) {
+              nmv = midMv;
+              if (snapGuideH) {
+                snapGuideH.style.top = (targetH - midMv) + 'px';
+                snapGuideH.style.display = 'block';
+              }
+            } else {
+              if (snapGuideH) snapGuideH.style.display = 'none';
+            }
+            editorState.marginL = Math.max(0, Math.min(1080, Math.round(60 + ndx)));
+            editorState.marginR = Math.max(0, Math.min(1080, Math.round(60 - ndx)));
+            editorState.marginV = Math.max(0, Math.min(targetH, Math.round(nmv)));
+            applySubtitlePosition(null, true);
+            renderSubtitleOverlay();
           }
-        } catch (_) {}
-      };
+          updateCanvasToolbarPosition();
+          moveEv.preventDefault();
+        };
 
-      frame.addEventListener('pointerup', endDrag);
-      frame.addEventListener('pointercancel', endDrag);
+        const onUp = (upEv) => {
+          if (!isDragging) return;
+          isDragging = false;
+          box.classList.remove('is-dragging');
+          hideSnapGuides();
+          try {
+            if (upEv && upEv.pointerId && frame.hasPointerCapture(upEv.pointerId)) {
+              frame.releasePointerCapture(upEv.pointerId);
+            }
+          } catch (_) {}
+          frame.removeEventListener('pointermove', onMove);
+          frame.removeEventListener('pointerup', onUp);
+          frame.removeEventListener('pointercancel', onUp);
+          markEditorDirty();
+          persistClipStateSilently(editorState.clipId);
+        };
+
+        frame.addEventListener('pointermove', onMove);
+        frame.addEventListener('pointerup', onUp);
+        frame.addEventListener('pointercancel', onUp);
+      });
+
+      // Handle corner resizing (Requirement 3a)
+      frame.querySelectorAll('.canvas-handle').forEach(handle => {
+        handle.addEventListener('pointerdown', (e) => {
+          const hType = handle.dataset.handle;
+          if (!['nw', 'ne', 'se', 'sw'].includes(hType)) {
+            e.stopPropagation();
+            return;
+          }
+          e.stopPropagation();
+          e.preventDefault();
+          selectCanvasElement(type);
+
+          const canvasRect = virtualCanvas.getBoundingClientRect();
+          const scale = canvasRect.width / 1080;
+          const frameRect = frame.getBoundingClientRect();
+
+          const fLeft = (frameRect.left - canvasRect.left) / scale;
+          const fTop = (frameRect.top - canvasRect.top) / scale;
+          const fRight = (frameRect.right - canvasRect.left) / scale;
+          const fBottom = (frameRect.bottom - canvasRect.top) / scale;
+
+          let oppX = fLeft;
+          let oppY = fTop;
+          if (hType === 'nw') { oppX = fRight; oppY = fBottom; }
+          else if (hType === 'ne') { oppX = fLeft; oppY = fBottom; }
+          else if (hType === 'se') { oppX = fLeft; oppY = fTop; }
+          else if (hType === 'sw') { oppX = fRight; oppY = fTop; }
+
+          const startPointerX = (e.clientX - canvasRect.left) / scale;
+          const startPointerY = (e.clientY - canvasRect.top) / scale;
+          const startD = Math.hypot(startPointerX - oppX, startPointerY - oppY);
+          const startFontSize = (type === 'hook') ? (hookCfg().font_size || 64) : (editorState.fontSize || 75);
+
+          if (sizeBadge) {
+            sizeBadge.textContent = startFontSize + ' px';
+            sizeBadge.style.display = 'block';
+          }
+
+          try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+
+          const onHandleMove = (me) => {
+            const curRect = virtualCanvas.getBoundingClientRect();
+            const curScale = curRect.width / 1080;
+            const curPointerX = (me.clientX - curRect.left) / curScale;
+            const curPointerY = (me.clientY - curRect.top) / curScale;
+            const curD = Math.hypot(curPointerX - oppX, curPointerY - oppY);
+            const ratio = curD / Math.max(10, startD);
+            let newSize = Math.round(startFontSize * ratio);
+
+            if (type === 'hook') {
+              newSize = Math.max(24, Math.min(220, newSize));
+              onHookFontSizeInput(newSize);
+            } else {
+              newSize = Math.max(24, Math.min(160, newSize));
+              setFontSize(newSize);
+              const sl = document.getElementById('ed-font-size-range');
+              if (sl) sl.value = newSize;
+              setControlValue('ed-font-size-val', newSize);
+            }
+
+            if (sizeBadge) {
+              sizeBadge.textContent = newSize + ' px';
+              sizeBadge.style.display = 'block';
+            }
+            const sizeInput = document.getElementById('cft-size-input');
+            if (sizeInput) sizeInput.value = newSize;
+            updateCanvasToolbarPosition();
+            me.preventDefault();
+          };
+
+          const onHandleUp = (ue) => {
+            if (sizeBadge) sizeBadge.style.display = 'none';
+            try {
+              if (ue && ue.pointerId && handle.hasPointerCapture(ue.pointerId)) {
+                handle.releasePointerCapture(ue.pointerId);
+              }
+            } catch (_) {}
+            handle.removeEventListener('pointermove', onHandleMove);
+            handle.removeEventListener('pointerup', onHandleUp);
+            handle.removeEventListener('pointercancel', onHandleUp);
+            markEditorDirty();
+            persistClipStateSilently(editorState.clipId);
+          };
+
+          handle.addEventListener('pointermove', onHandleMove);
+          handle.addEventListener('pointerup', onHandleUp);
+          handle.addEventListener('pointercancel', onHandleUp);
+        });
+      });
+
+      // Double click inline text editing (Requirement 6)
+      frame.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const textEl = document.getElementById(type === 'hook' ? 'live-hook-text' : 'live-sub-text');
+        if (!textEl) return;
+        textEl.contentEditable = 'true';
+        textEl.classList.add('canvas-inline-editing');
+        textEl.focus();
+
+        const range = document.createRange();
+        range.selectNodeContents(textEl);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+
+        const onEditKey = (ke) => {
+          if (ke.key === 'Enter' && !ke.shiftKey) {
+            ke.preventDefault();
+            textEl.blur();
+          } else if (ke.key === 'Escape') {
+            ke.preventDefault();
+            textEl.blur();
+          }
+        };
+
+        const onEditBlur = () => {
+          textEl.contentEditable = 'false';
+          textEl.classList.remove('canvas-inline-editing');
+          textEl.removeEventListener('keydown', onEditKey);
+          textEl.removeEventListener('blur', onEditBlur);
+          const val = textEl.innerText.trim();
+          if (type === 'hook') {
+            if (val) {
+              onHookInput(val);
+              const hookInput = document.getElementById('ed-hook-text-input');
+              if (hookInput) hookInput.value = val;
+            }
+            renderHookOverlay();
+          } else {
+            if (val) {
+              editorState.caption = val;
+              const edCapInput = document.getElementById('ed-caption-input');
+              if (edCapInput) edCapInput.value = val;
+              // If words group is active, update override map
+              if (editorState.words && editorState.words.length) {
+                const v = document.getElementById('ed-video');
+                const t = v ? (v.currentTime || 0) : 0;
+                const groups = groupPhrases();
+                const groupIdx = groups.findIndex(g => t >= g[0].start && t <= g[g.length - 1].end);
+                const active = (groupIdx !== -1) ? groups[groupIdx] : (groups[0] || []);
+                const splitWords = val.split(/\s+/);
+                active.forEach((w, i) => {
+                  if (splitWords[i] !== undefined) {
+                    editorState.words_override_map[w.i !== undefined ? w.i : i] = splitWords[i];
+                    w.text = splitWords[i];
+                  }
+                });
+                editorState.words_override = Object.keys(editorState.words_override_map).map(k => ({
+                  i: parseInt(k, 10),
+                  text: editorState.words_override_map[k]
+                }));
+              }
+            }
+            renderSubtitleOverlay();
+          }
+          updateCanvasToolbarPosition();
+          markEditorDirty();
+          persistClipStateSilently(editorState.clipId);
+        };
+
+        textEl.addEventListener('keydown', onEditKey);
+        textEl.addEventListener('blur', onEditBlur);
+      });
     }
 
     function setFontFamily(fn) { editorState.fontName = fn; updateLivePreview(); }
@@ -3910,6 +5757,14 @@
       const chipHex = document.getElementById('ed-color-chip-hex');
       if (chip) chip.value = toHexColor(editorState.highlightColor, '#0169EE');
       if (chipHex) chipHex.textContent = toHexColor(editorState.highlightColor, '#0169EE').toUpperCase();
+
+      const wordHl = document.getElementById('ed-word-highlight-color');
+      const wordHlHex = document.getElementById('ed-word-highlight-color-hex');
+      const hlVal = toHexColor(editorState.highlightColor, '#FFD400');
+      if (wordHl) wordHl.value = hlVal;
+      if (wordHlHex) wordHlHex.textContent = hlVal.toUpperCase();
+
+      updateAspectUI();
 
       ['oneword', '10letters', '15letters', '20letters', '25letters', '30letters', 'none'].forEach(s => {
         const btn = document.getElementById('split-' + s);
@@ -4029,6 +5884,8 @@
             max_lines: hcfg.max_lines,
             y_percent: hcfg.y_percent,
             display_seconds: hcfg.display_seconds,
+            x: (hcfg.x !== null && hcfg.x !== undefined && !isNaN(hcfg.x)) ? Math.round(Number(hcfg.x)) : undefined,
+            y: (hcfg.y !== null && hcfg.y !== undefined && !isNaN(hcfg.y)) ? Math.round(Number(hcfg.y)) : undefined,
           },
           subtitle: {
             subtitles_enabled: Boolean(editorState.subtitlesEnabled),
@@ -4050,10 +5907,14 @@
             box: Boolean(editorState.boxBg),
             box_color: editorState.boxColor,
             box_opacity: editorState.boxOpacity ?? 0.65,
-            margin_v: editorState.marginV || 420,
+            alignment: 2,
+            margin_l: (editorState.marginL !== undefined && editorState.marginL !== null) ? Math.max(0, Math.min(1080, Math.round(Number(editorState.marginL)))) : 60,
+            margin_r: (editorState.marginR !== undefined && editorState.marginR !== null) ? Math.max(0, Math.min(1080, Math.round(Number(editorState.marginR)))) : 60,
+            margin_v: (editorState.marginV !== undefined && editorState.marginV !== null) ? Math.max(0, Math.min(1920, Math.round(Number(editorState.marginV)))) : 420,
             words_override: editorState.words_override || [],
           },
           video: {
+            aspect: editorState.aspect || '9:16',
             face_tracking: Boolean(editorState.faceTracking),
             dynamic_zoom: Boolean(editorState.dynamicZoom),
             background_blur: editorState.backgroundBlur,
@@ -4228,7 +6089,14 @@
       const isFailed = (c.status === 'failed');
       const isEnsuring = activelyEnsuring.has(c.id);
       const needsDl = (c.needs_download === true);
-      const dur = Math.round((c.end_s || c.end || 0) - (c.start_s || c.start || 0));
+      let dur = 0;
+      if (c.segments && c.segments.length > 0) {
+        dur = Math.round(c.segments.reduce((acc, s) => acc + (s.end_s - s.start_s), 0));
+      } else if (typeof c.duration === 'number') {
+        dur = Math.round(c.duration);
+      } else {
+        dur = Math.round((c.end_s || c.end || 0) - (c.start_s || c.start || 0));
+      }
       const score = Math.round(c.viral_score || c.score || 0);
 
       if (!card) {
@@ -4245,6 +6113,11 @@
       if (needsDl) card.dataset.needsDownload = 'true';
       else delete card.dataset.needsDownload;
       card.classList.toggle('is-rendered', isRendered);
+
+      const durBadge = card.querySelector('.curation-duration-badge');
+      if (durBadge) {
+        durBadge.textContent = `${dur}d`;
+      }
 
       // Update badge Belum diunduh
       let dlBadge = card.querySelector('.badge-needs-download');
@@ -4281,6 +6154,37 @@
         playBtn.setAttribute('onclick', `playOrPreviewClip('${c.id}', ${isRendered}, '${esc(c.hook)}', ${c.idx + 1})`);
       }
 
+      // Update progress render (Batch C)
+      let progBox = card.querySelector('.card-render-progress');
+      if (isRendering) {
+        if (!progBox) {
+          const thumbWrap = card.querySelector('.curation-thumb-wrap');
+          if (thumbWrap) {
+            progBox = document.createElement('div');
+            progBox.className = 'card-render-progress';
+            progBox.id = 'render-progress-' + c.id;
+            progBox.innerHTML = `
+              <div class="card-render-bar"><div class="card-render-fill" style="width:0%;"></div></div>
+              <div class="card-render-stage">Memproses...</div>
+            `;
+            thumbWrap.appendChild(progBox);
+          }
+        }
+        if (progBox) {
+          progBox.style.display = 'flex';
+          const fill = progBox.querySelector('.card-render-fill');
+          const stageEl = progBox.querySelector('.card-render-stage');
+          const p = (typeof c.render_progress === 'number') ? Math.max(0, Math.min(100, c.render_progress)) : null;
+          const s = c.render_stage || '';
+          if (fill) fill.style.width = (p !== null ? p : 0) + '%';
+          if (stageEl) {
+            stageEl.textContent = s ? (s + (p !== null ? ' · ' + p + '%' : '')) : (p !== null ? p + '%' : 'Memproses...');
+          }
+        }
+      } else if (progBox) {
+        progBox.style.display = 'none';
+      }
+
       // Jangan menimpa tombol aksi bila segmen sedang disiapkan
       const actionsWrap = card.querySelector('.curation-actions');
       if (actionsWrap && !isEnsuring) {
@@ -4306,7 +6210,14 @@
       const isRendering = (c.status === 'rendering' || activelyRendering.has(c.id));
       const isFailed = (c.status === 'failed');
       const needsDl = (c.needs_download === true);
-      const dur = Math.round((c.end_s || c.end || 0) - (c.start_s || c.start || 0));
+      let dur = 0;
+      if (c.segments && c.segments.length > 0) {
+        dur = Math.round(c.segments.reduce((acc, s) => acc + (s.end_s - s.start_s), 0));
+      } else if (typeof c.duration === 'number') {
+        dur = Math.round(c.duration);
+      } else {
+        dur = Math.round((c.end_s || c.end || 0) - (c.start_s || c.start || 0));
+      }
       const score = Math.round(c.viral_score || c.score || 0);
 
       let statusTag = '';
@@ -4341,6 +6252,12 @@
       const thumbUrl = c.thumb_url || ('/api/clips/' + c.id + '/thumb');
       const needsDlBadge = `<span class="badge-needs-download" id="needs-dl-${c.id}" style="display: ${needsDl ? 'inline-flex' : 'none'};" title="Segmen video akan diunduh saat diputar atau dirender">Belum diunduh</span>`;
 
+      const renderProg = (typeof c.render_progress === 'number') ? Math.max(0, Math.min(100, c.render_progress)) : null;
+      const renderStage = c.render_stage || '';
+      const progDisplay = isRendering ? 'flex' : 'none';
+      const progFillW = (renderProg !== null) ? renderProg : 0;
+      const progLabel = renderStage ? (renderStage + (renderProg !== null ? ' · ' + renderProg + '%' : '')) : (renderProg !== null ? renderProg + '%' : 'Memproses...');
+
       return `
         <div class="curation-card${isRendered ? ' is-rendered' : ''}" id="card-${c.id}" data-id="${c.id}" data-score="${score}" data-rendered="${isRendered}"${needsDl ? ' data-needs-download="true"' : ''} tabindex="0" onkeydown="handleCardKey(event, '${c.id}')">
           <div class="curation-thumb-wrap">
@@ -4372,6 +6289,11 @@
             <div class="curation-thumb-bottom">
               <span class="curation-duration-badge mono">${dur}d</span>
               <span class="curation-status-wrap">${statusTag}</span>
+            </div>
+
+            <div class="card-render-progress" id="render-progress-${c.id}" style="display: ${progDisplay};">
+              <div class="card-render-bar"><div class="card-render-fill" style="width: ${progFillW}%;"></div></div>
+              <div class="card-render-stage">${progLabel}</div>
             </div>
           </div>
 
@@ -4541,13 +6463,18 @@
         showToast('Pilih minimal satu klip untuk dirender.', 'normal');
         return;
       }
+      const sel = document.getElementById('curation-brand-kit-select');
+      const kitId = sel ? sel.value : null;
+
       const btn = document.getElementById('btn-batch-render');
       if (btn) btn.disabled = true;
       try {
+        const payload = { clip_ids: ids, style_overrides: null };
+        if (kitId) payload.brand_kit_id = kitId;
         const res = await fetch('/api/clips/batch-render', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ clip_ids: ids, style_overrides: null })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (res.ok) {
@@ -4563,6 +6490,7 @@
           isFinished = false;
           ensurePolling();
           startSSE();
+          if (isQueuePanelOpen) fetchQueueStatus();
         } else {
           showToast('Gagal batch render: ' + (data.detail || data.error || 'kesalahan'), 'danger');
         }
@@ -4978,6 +6906,369 @@
       schedulePoll();
     }
 
+    // ==== BATCH 9b: Brand Kit 1-Klik ====
+    let cachedBrandKits = [];
+    let activeBrandKitId = 'default';
+
+    async function loadBrandKits() {
+      try {
+        const res = await fetch('/api/brand-kits');
+        if (!res.ok) return;
+        const data = await res.json();
+        cachedBrandKits = Array.isArray(data && data.kits) ? data.kits : [];
+        renderBrandKitGallery();
+        populateCurationBrandKitDropdown();
+      } catch (_) {}
+    }
+
+    function renderBrandKitGallery() {
+      const container = document.getElementById('brandkit-gallery');
+      if (!container) return;
+
+      const isDefActive = activeBrandKitId === 'default';
+      const defaultCard = `
+        <div class="brandkit-card ${isDefActive ? 'active' : ''}" onclick="applyBrandKit('default')">
+          <div class="brandkit-card-head">
+            <span class="brandkit-name">Default Editor</span>
+          </div>
+          <div class="brandkit-summary">
+            <span>Hook: Arial Black</span>
+            <span>Sub: They are spoken</span>
+            <div class="brandkit-swatch-row">
+              <span class="brandkit-swatch" style="background: #00FF66;" title="Aksen Hook"></span>
+              <span class="brandkit-swatch" style="background: #0169EE;" title="Aksen Subtitle"></span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const customCards = cachedBrandKits.map(kit => {
+        const so = kit.style_overrides || {};
+        const hookFont = (so.hook && so.hook.font_name) || 'Arial Black';
+        const hookColor = (so.hook && (so.hook.highlight_color || so.hook.font_color)) || '#00FF66';
+        const subPreset = (so.subtitle && (so.subtitle.font_name || so.subtitle.mode)) || 'Custom';
+        const subColor = (so.subtitle && (so.subtitle.highlight_color || so.subtitle.font_color)) || '#0169EE';
+        const isActive = activeBrandKitId === kit.id;
+        const safeName = esc(kit.name);
+        return `
+          <div class="brandkit-card ${isActive ? 'active' : ''}" onclick="applyBrandKit('${kit.id}')">
+            <div class="brandkit-card-head">
+              <span class="brandkit-name" title="${safeName}">${safeName}</span>
+              <button type="button" class="brandkit-del-btn" onclick="deleteBrandKit('${kit.id}', event)" title="Hapus Brand Kit">&times;</button>
+            </div>
+            <div class="brandkit-summary">
+              <span>Hook: ${esc(hookFont)}</span>
+              <span>Sub: ${esc(subPreset)}</span>
+              <div class="brandkit-swatch-row">
+                <span class="brandkit-swatch" style="background: ${hookColor};" title="Hook"></span>
+                <span class="brandkit-swatch" style="background: ${subColor};" title="Sub"></span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = defaultCard + customCards;
+    }
+
+    function populateCurationBrandKitDropdown() {
+      const sel = document.getElementById('curation-brand-kit-select');
+      if (!sel) return;
+      const curVal = sel.value;
+      let opts = '<option value="">-- Brand Kit --</option>';
+      cachedBrandKits.forEach(kit => {
+        const selected = (kit.id === curVal) ? 'selected' : '';
+        opts += `<option value="${kit.id}" ${selected}>${esc(kit.name)}</option>`;
+      });
+      sel.innerHTML = opts;
+    }
+
+    function applyBrandKit(kitId) {
+      if (kitId === 'default') {
+        activeBrandKitId = 'default';
+        hydrateEditorFromClip({ style_overrides: DEFAULT_EDITOR_STYLE });
+        showToast('Tema bawaan (Default) diterapkan.', 'normal');
+      } else {
+        const kit = cachedBrandKits.find(k => String(k.id) === String(kitId));
+        if (!kit) return;
+        activeBrandKitId = kit.id;
+        hydrateEditorFromClip({ style_overrides: kit.style_overrides });
+        showToast('Brand Kit "' + kit.name + '" diterapkan.', 'success');
+      }
+      renderBrandKitGallery();
+      updateLivePreview();
+      renderHookOverlay();
+      renderSubtitleOverlay();
+      markEditorDirty();
+      persistClipStateSilently(editorState.clipId);
+    }
+
+    async function promptSaveBrandKit() {
+      const name = prompt('Nama Brand Kit baru (maks 60 karakter):');
+      if (name === null) return;
+      const cleanName = (name || '').trim();
+      if (!cleanName) {
+        showToast('Nama Brand Kit wajib diisi.', 'danger');
+        return;
+      }
+      if (cleanName.length > 60) {
+        showToast('Nama maksimal 60 karakter.', 'danger');
+        return;
+      }
+      const overrides = buildStyleOverridesPayload();
+      try {
+        const res = await fetch('/api/brand-kits', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: cleanName, style_overrides: overrides })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast('Brand Kit "' + cleanName + '" berhasil disimpan.', 'success');
+          await loadBrandKits();
+          if (data && data.id) {
+            activeBrandKitId = data.id;
+            renderBrandKitGallery();
+          }
+        } else {
+          showToast('Gagal menyimpan: ' + (data.detail || data.error || 'kesalahan'), 'danger');
+        }
+      } catch (err) {
+        showToast('Error menyimpan Brand Kit: ' + err.message, 'danger');
+      }
+    }
+
+    async function deleteBrandKit(kitId, event) {
+      if (event) event.stopPropagation();
+      if (!confirm('Hapus Brand Kit ini?')) return;
+      try {
+        const res = await fetch('/api/brand-kits/' + encodeURIComponent(kitId), { method: 'DELETE' });
+        if (res.ok) {
+          showToast('Brand Kit berhasil dihapus.', 'normal');
+          if (activeBrandKitId === kitId) activeBrandKitId = 'default';
+          await loadBrandKits();
+        } else {
+          showToast('Gagal menghapus Brand Kit.', 'danger');
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, 'danger');
+      }
+    }
+
+    async function batchApplySelectedStyle() {
+      const ids = getCheckedClipIds();
+      if (ids.length === 0) {
+        showToast('Pilih minimal satu klip terlebih dahulu.', 'normal');
+        return;
+      }
+      const sel = document.getElementById('curation-brand-kit-select');
+      const kitId = sel ? sel.value : '';
+      if (!kitId) {
+        showToast('Pilih Brand Kit yang ingin diterapkan terlebih dahulu.', 'normal');
+        return;
+      }
+      const kit = cachedBrandKits.find(k => String(k.id) === String(kitId));
+      if (!kit || !kit.style_overrides) {
+        showToast('Gaya Brand Kit tidak ditemukan.', 'danger');
+        return;
+      }
+      const btn = document.getElementById('btn-batch-apply-style');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/clips/batch-apply-style', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clip_ids: ids, style_overrides: kit.style_overrides })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          const uCount = (data.updated || []).length;
+          const sCount = (data.skipped || []).length;
+          showToast(`Gaya Brand Kit: ${uCount} diperbarui, ${sCount} dilewati.`, 'success');
+        } else {
+          showToast('Gagal menerapkan gaya: ' + (data.detail || data.error || 'kesalahan'), 'danger');
+        }
+      } catch (err) {
+        showToast('Error terapkan gaya: ' + err.message, 'danger');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // ==== BATCH 9b: Slide-Over Render Queue Panel ====
+    let queueTimer = null;
+    let isQueuePanelOpen = false;
+
+    function toggleRenderQueuePanel(open) {
+      if (open === undefined) {
+        isQueuePanelOpen = !isQueuePanelOpen;
+      } else {
+        isQueuePanelOpen = Boolean(open);
+      }
+      const panel = document.getElementById('render-queue-panel');
+      const backdrop = document.getElementById('render-queue-backdrop');
+      if (panel) panel.classList.toggle('open', isQueuePanelOpen);
+      if (backdrop) backdrop.classList.toggle('open', isQueuePanelOpen);
+
+      if (isQueuePanelOpen) {
+        fetchQueueStatus();
+        startQueuePolling();
+      } else {
+        stopQueuePolling();
+      }
+    }
+
+    function startQueuePolling() {
+      stopQueuePolling();
+      queueTimer = setInterval(() => {
+        if (!document.hidden && isQueuePanelOpen) {
+          fetchQueueStatus();
+        }
+      }, 3000);
+    }
+
+    function stopQueuePolling() {
+      if (queueTimer) {
+        clearInterval(queueTimer);
+        queueTimer = null;
+      }
+    }
+
+    async function fetchQueueStatus() {
+      try {
+        const res = await fetch('/api/queue');
+        if (res.status === 404) {
+          renderQueueEmpty('Endpoint antrean belum tersedia');
+          updateQueueBadges(0);
+          return;
+        }
+        if (!res.ok) {
+          renderQueueEmpty('Endpoint antrean belum tersedia');
+          return;
+        }
+        const data = await res.json();
+        renderQueueList(data);
+      } catch (_) {
+        // Fallback: jangan lempar error ke console
+        renderQueueEmpty('Endpoint antrean belum tersedia');
+      }
+    }
+
+    function updateQueueBadges(count) {
+      const totalEl = document.getElementById('queue-total-count');
+      if (totalEl) totalEl.textContent = count;
+      const b1 = document.getElementById('queue-badge');
+      const b2 = document.getElementById('ed-queue-badge');
+      [b1, b2].forEach(b => {
+        if (b) {
+          b.textContent = count;
+          b.style.display = count > 0 ? 'inline-flex' : 'none';
+        }
+      });
+    }
+
+    function renderQueueEmpty(msg) {
+      const body = document.getElementById('queue-body');
+      if (body) {
+        body.innerHTML = `<div class="queue-empty">${esc(msg)}</div>`;
+      }
+    }
+
+    function formatRelativeTime(dateStr) {
+      if (!dateStr) return 'baru saja';
+      try {
+        const d = new Date(dateStr);
+        const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+        if (isNaN(diffSec) || diffSec < 10) return 'baru saja';
+        if (diffSec < 60) return diffSec + ' detik lalu';
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return diffMin + ' menit lalu';
+        const diffHour = Math.floor(diffMin / 60);
+        return diffHour + ' jam lalu';
+      } catch (_) {
+        return 'baru saja';
+      }
+    }
+
+    function renderQueueList(data) {
+      const items = (data && data.items) || [];
+      const counts = (data && data.counts) || { running: 0, queued: 0 };
+      const activeTotal = (counts.running || 0) + (counts.queued || 0);
+      updateQueueBadges(activeTotal || items.length);
+
+      const body = document.getElementById('queue-body');
+      if (!body) return;
+
+      if (!items.length) {
+        body.innerHTML = '<div class="queue-empty">Tidak ada render berjalan</div>';
+        return;
+      }
+
+      const statusMap = {
+        running: { label: 'Sedang render', cls: 'is-running' },
+        queued: { label: 'Dalam antrean', cls: 'is-queued' },
+        done: { label: 'Selesai', cls: 'is-done' },
+        failed: { label: 'Gagal', cls: 'is-failed' },
+        canceled: { label: 'Dibatalkan', cls: 'is-failed' }
+      };
+
+      body.innerHTML = items.map(item => {
+        const rawSt = item.status_raw || item.status;
+        const sInfo = statusMap[rawSt] || { label: item.status || rawSt, cls: (rawSt === 'running' ? 'is-running' : 'is-queued') };
+        const pct = Math.round(Number(item.progress || 0) > 1 ? Number(item.progress) : Number(item.progress || 0) * 100);
+        const relTime = formatRelativeTime(item.started_at);
+        const labelText = item.label || (item.idx !== undefined ? ('Klip #' + (item.idx + 1)) : ('Job ' + String(item.job_id).slice(0, 8)));
+        const stageText = item.stage ? `Tahap: ${esc(item.stage)}` : '';
+        const canCancel = (rawSt === 'running' || rawSt === 'queued');
+
+        return `
+          <div class="queue-item" id="queue-item-${item.job_id}">
+            <div class="queue-item-top">
+              <span class="queue-item-label" title="${esc(labelText)}">${esc(labelText)}</span>
+              <span class="queue-item-status-pill ${sInfo.cls}">${esc(sInfo.label)}</span>
+            </div>
+            <div class="queue-progress-bar">
+              <div class="queue-progress-fill" style="width: ${pct}%;"></div>
+            </div>
+            <div class="queue-item-meta">
+              <span class="mono">${pct}%</span>
+              ${stageText ? `<span>&bull;</span><span>${stageText}</span>` : ''}
+              <span>&bull;</span>
+              <span>${esc(relTime)}</span>
+            </div>
+            ${canCancel ? `
+              <div class="queue-item-actions">
+                <button type="button" class="btn btn-xs btn-secondary" onclick="cancelQueueJob('${item.job_id}', this)">Batalkan</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function cancelQueueJob(jobId, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' });
+        if (res.ok) {
+          showToast('Render klip dibatalkan.', 'normal');
+          fetchQueueStatus();
+        } else {
+          showToast('Gagal membatalkan.', 'danger');
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, 'danger');
+      }
+    }
+
+    // Inisialisasi awal Brand Kit & Queue status
+    loadBrandKits();
+    fetchQueueStatus();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopQueuePolling();
+      else if (isQueuePanelOpen) startQueuePolling();
+    });
+
     const io = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) { entry.target.classList.add('in'); io.unobserve(entry.target); }
@@ -4985,5 +7276,20 @@
     }, { threshold: 0.08 });
     document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
   </script>
+
+  <!-- Slide-Over Render Queue Panel -->
+  <div class="render-queue-backdrop" id="render-queue-backdrop" onclick="toggleRenderQueuePanel(false)"></div>
+  <aside class="render-queue-panel" id="render-queue-panel" role="dialog" aria-modal="true" aria-labelledby="queue-panel-title">
+    <header class="queue-header">
+      <div class="queue-title-wrap">
+        <h3 class="queue-title" id="queue-panel-title">Antrean Render</h3>
+        <span class="queue-count-pill" id="queue-total-count">0</span>
+      </div>
+      <button type="button" class="queue-close-btn" onclick="toggleRenderQueuePanel(false)" aria-label="Tutup antrean">&times;</button>
+    </header>
+    <div class="queue-body" id="queue-body">
+      <div class="queue-empty">Tidak ada render berjalan</div>
+    </div>
+  </aside>
 </body>
 </html>

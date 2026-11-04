@@ -65,6 +65,12 @@ def render_clip_job(job: "storage.Job") -> None:
         except ValueError as exc:
             raise PipelineError(str(exc)) from exc
         offset = clipsource.clip_time_offset(clip)
+        # Multi-segment clips: hand the renderer the source-time ranges (offset
+        # applied) so it cuts & joins them before the normal filter chain.
+        clip_segments = None
+        if clip.segments:
+            clip_segments = [{"start_s": float(s["start_s"]) - offset,
+                              "end_s": float(s["end_s"]) - offset} for s in clip.segments]
 
         emit("transcribe", 0.2, "Menyiapkan transkrip...")
         transcriber = registry.get_transcriber()
@@ -165,6 +171,7 @@ def render_clip_job(job: "storage.Job") -> None:
                 audio=style_overrides.get("audio") if style_overrides else None,
                 subtitle_mode=(template or {}).get("subtitle", {}).get("mode", "karaoke"),
                 token=token,
+                clip_segments=clip_segments,
             )
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)

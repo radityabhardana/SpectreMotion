@@ -24,7 +24,7 @@ from typing import Any, Optional
 from app import config
 from app.errors import RenderError
 from app.media.overlay import render_overlay
-from app.media.transcriber import Segment
+from app.media.transcriber import Segment, Word
 
 log = logging.getLogger("spectre.render")
 
@@ -45,6 +45,37 @@ class VideoInfo:
     width: int
     height: int
     has_audio: bool
+
+
+# ---- Canvas / aspect ------------------------------------------------------
+# Width stays 1080; height follows the target aspect. `config.TARGET_HEIGHT`
+# remains the source of truth for the default 9:16 canvas (so env overrides and
+# tests keep working).
+ASPECT_RATIOS = {"9:16": (9, 16), "4:5": (4, 5), "1:1": (1, 1)}
+DEFAULT_ASPECT = "9:16"
+SUPPORTED_ASPECTS = tuple(ASPECT_RATIOS)
+
+
+def resolve_canvas(aspect: Optional[str] = None, *,
+                   width: Optional[int] = None) -> tuple[int, int]:
+    """Map an aspect key to an even (width, height) canvas.
+
+    `9:16` uses `config.TARGET_HEIGHT`; the other ratios derive their height
+    from the width. Raises ValueError for an unsupported aspect.
+    """
+    key = str(aspect or DEFAULT_ASPECT)
+    if key not in ASPECT_RATIOS:
+        raise ValueError(
+            f"aspect tidak didukung: {aspect!r} (pilih {', '.join(SUPPORTED_ASPECTS)})"
+        )
+    w = int(width if width is not None else config.TARGET_WIDTH)
+    if key == DEFAULT_ASPECT:
+        h = int(config.TARGET_HEIGHT)
+    else:
+        num, den = ASPECT_RATIOS[key]
+        h = int(round(w * den / num))
+    # libx264 + yuv420p needs even dimensions.
+    return (w - w % 2, h - h % 2)
 
 
 def probe_video(path: Path, *, token=None) -> VideoInfo:
@@ -315,6 +346,21 @@ def _hex_to_ass_bgr(color: str) -> str:
     return f"&H00{b}{g}{r}".upper()
 
 
+_HEX6_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
+
+
+def _hex_to_ass_bgr6(color) -> Optional[str]:
+    """`#RRGGBB` -> ASS `&HBBGGRR&` (no alpha byte), or None when malformed.
+
+    Used for per-word colour overrides. libass treats `&HBBGGRR&` as opaque.
+    """
+    m = _HEX6_RE.match(str(color or ""))
+    if not m:
+        return None
+    c = m.group(1)
+    return f"&H{c[4:6]}{c[2:4]}{c[0:2]}&".upper()
+
+
 def _split_color_alpha(spec) -> tuple:
     """Split "#RRGGBB@0.55" / "#RRGGBB" into (hex, opacity|None)."""
     spec = str(spec or "")
@@ -396,6 +442,9 @@ def build_ass(
     outline_w: int = 5,
     shadow: int = 2,
     margin_v: int = 420,
+    margin_l: int = 60,
+    margin_r: int = 60,
+    alignment: int = 2,
     words_per_phrase: int = 4,
     text_transform: str = "upper",
     box: bool = False,
@@ -407,19 +456,41 @@ def build_ass(
     transition: str = "word_bounce",
     word_reveal: bool = False,
     words_override: Optional[list] = None,
+    aspect: Optional[str] = None,
 ) -> str:
     font_name = font_name or config.SUBTITLE_FONT_NAME
-    # Per-word text edits from the editor: `words_override` is a list of
-    # {i, text} keyed by the 0-based word index WITHIN the clip window (same
-    # order as GET /api/clips/{id}/transcript). Timing is never touched.
-    _overrides: dict[int, str] = {}
+    # PlayRes follows the render aspect; width stays 1080, so margins/font sizes
+    # stay in the same pixel space. margin_v is clamped to the canvas height.
+    play_w, play_h = resolve_canvas(aspect)
+    # Per-word edits from the editor: `words_override` is a list of
+    # {i, text?, highlight?, color?} keyed by the 0-based word index WITHIN the
+    # clip window (same order as GET /api/clips/{id}/transcript). Timing is
+    # never touched. A word's explicit `color` wins over `highlight`; the latter
+    # uses the subtitle accent colour (`highlight_color`, fallback #FFD400).
+    _hl_ass = _hex_to_ass_bgr6(highlight_color or "#FFD400")
+    _overrides: dict[int, dict] = {}
     if words_override:
         for entry in words_override:
+            if not isinstance(entry, dict):
+                continue
             try:
-                _overrides[int(entry["i"])] = str(entry["text"])
+                idx = int(entry["i"])
             except (KeyError, TypeError, ValueError):
                 continue
-    _overrides_text: dict[int, str] = {}
+            if idx < 0:
+                continue
+            spec: dict = {}
+            if isinstance(entry.get("text"), str):
+                spec["text"] = entry["text"]
+            if entry.get("highlight") is True and _hl_ass:
+                spec["color"] = _hl_ass
+            if isinstance(entry.get("color"), str):
+                explicit = _hex_to_ass_bgr6(entry["color"])
+                if explicit:
+                    spec["color"] = explicit
+            if spec:
+                _overrides[idx] = spec
+    _overrides_by_word: dict[int, dict] = {}
     if _overrides:
         _i = 0
         for _seg in segments:
@@ -429,11 +500,26 @@ def build_ass(
                 if _w.end <= clip_start or _w.start >= clip_end:
                     continue
                 if _i in _overrides:
-                    _overrides_text[id(_w)] = _overrides[_i]
+                    _overrides_by_word[id(_w)] = _overrides[_i]
                 _i += 1
 
+    _default_ass = _hex_to_ass_bgr(primary_color)
+
     def _word_text(w) -> str:
-        return _overrides_text.get(id(w), getattr(w, "text", ""))
+        spec = _overrides_by_word.get(id(w))
+        if spec and "text" in spec:
+            return spec["text"]
+        return getattr(w, "text", "")
+
+    def _decorate(w, cleaned: str) -> str:
+        """Wrap a cleaned word in an ASS colour override, then restore default."""
+        spec = _overrides_by_word.get(id(w))
+        color = spec.get("color") if spec else None
+        return f"{{\\c{color}}}{cleaned}{{\\c{_default_ass}}}" if color else cleaned
+
+    def _seg_has_override(seg) -> bool:
+        return any(id(w) in _overrides_by_word for w in (seg.words or [])
+                   if w.end > clip_start and w.start < clip_end)
 
     def xf(t: str) -> str:
         return t.upper() if text_transform == "upper" else t
@@ -448,16 +534,22 @@ def build_ass(
     else:
         outline_ass = _hex_to_ass_bgr(outline_color)
         outline_n = outline_w
+    # Manual horizontal placement: clamp so a bad payload can never push the
+    # subtitle off-canvas or produce an invalid ASS style.
+    margin_l = max(0, min(1080, int(margin_l)))
+    margin_r = max(0, min(1080, int(margin_r)))
+    margin_v = max(0, min(play_h, int(margin_v)))
+    alignment = max(1, min(9, int(alignment)))
     header = f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: {config.TARGET_WIDTH}
-PlayResY: {config.TARGET_HEIGHT}
+PlayResX: {play_w}
+PlayResY: {play_h}
 WrapStyle: 2
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},{font_size},{_hex_to_ass_bgr(primary_color)},&H000000FF,{outline_ass},&H64000000,-1,0,0,0,100,100,0,0,{border_style},{outline_n},{shadow},2,60,60,{margin_v},1
+Style: Default,{font_name},{font_size},{_hex_to_ass_bgr(primary_color)},&H000000FF,{outline_ass},&H64000000,-1,0,0,0,100,100,0,0,{border_style},{outline_n},{shadow},{alignment},{margin_l},{margin_r},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -486,11 +578,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             for phrase in groups:
                 _emit_karaoke(emit, phrase, clip_start, highlight_color, primary_color, xf,
                               highlight_type=highlight_type, transition=transition,
-                              word_reveal=word_reveal, text_for=_word_text)
+                              word_reveal=word_reveal, text_for=_word_text,
+                              decorate=_decorate)
         elif seg.text and seg.text.strip():
             start = max(seg.start, clip_start) - clip_start
             end = min(seg.end, clip_end) - clip_start
-            emit(start, end, seg.text)
+            if mode != "karaoke" and seg.words and _seg_has_override(seg):
+                # Line mode still honors per-word edits when present: rebuild the
+                # line from its words so a highlight/colour lands on the target.
+                body = " ".join(
+                    _decorate(w, xf(_clean_sub_text(_word_text(w))))
+                    for w in seg.words
+                    if w.end > clip_start and w.start < clip_end
+                )
+                emit(start, end, body, raw=True)
+            else:
+                emit(start, end, seg.text)
 
     # Never ship an ASS with zero events (subtitles would silently not appear).
     if not events:
@@ -502,12 +605,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str, xf=None,
                   highlight_type: str = "current", transition: str = "word_bounce",
-                  word_reveal: bool = False, text_for=None) -> None:
+                  word_reveal: bool = False, text_for=None, decorate=None) -> None:
     hi = _hex_to_ass_bgr(highlight)
     pr = _hex_to_ass_bgr(primary)
     xf = xf or (lambda t: t)
     text_for = text_for or (lambda w: w.text)
+    decorate = decorate or (lambda w, cleaned: cleaned)
     n = len(phrase)
+
+    def _t(w) -> str:
+        # Clean + transform the word, then apply any per-word colour override.
+        return decorate(w, xf(_clean_sub_text(text_for(w))))
 
     t_mode = str(transition or "none").lower()
     is_line = t_mode.startswith("sub")
@@ -542,7 +650,7 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
         if w_end <= w_start:
             w_end = w_start + 0.15
 
-        active_raw = xf(_clean_sub_text(text_for(word)))
+        active_raw = _t(word)
 
         if hl_mode == "none":
             # No highlight colour; only the active word may animate.
@@ -550,7 +658,7 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
             for j, w in enumerate(phrase):
                 if word_reveal and j > i:
                     continue
-                w_txt = xf(_clean_sub_text(text_for(w)))
+                w_txt = _t(w)
                 if j == i and anim_pop:
                     parts.append(f"{anim_pop}{w_txt}{anim_reset}")
                 else:
@@ -563,7 +671,7 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
             for j, w in enumerate(phrase):
                 if word_reveal and j > i:
                     continue
-                w_txt = xf(_clean_sub_text(text_for(w)))
+                w_txt = _t(w)
                 if j < i:
                     parts.append(f"{{\\c{hi}}}{w_txt}{{\\c{pr}}}")
                 elif j == i:
@@ -580,7 +688,7 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
             for j, w in enumerate(phrase):
                 if word_reveal and j > i:
                     continue
-                w_txt = xf(_clean_sub_text(text_for(w)))
+                w_txt = _t(w)
                 if j == i:
                     pill = f"{{\\bord24\\3c{hi}\\shad0{anim_tags}}}"
                     parts.append(f"{pill}{w_txt}{{\\r}}{line_prefix}")
@@ -589,12 +697,12 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
             body = " ".join(parts)
 
         else:  # "current"
-            before = " ".join(xf(_clean_sub_text(text_for(w))) for w in phrase[:i])
+            before = " ".join(_t(w) for w in phrase[:i])
             active = f"{anim_pop}{{\\c{hi}}}{active_raw}{anim_reset}{{\\c{pr}}}"
             if word_reveal:
                 body = (before + " " if before else "") + active
             else:
-                after = " ".join(xf(_clean_sub_text(text_for(w))) for w in phrase[i + 1:])
+                after = " ".join(_t(w) for w in phrase[i + 1:])
                 body = (before + " " if before else "") + active + (" " + after if after else "")
 
         line = (line_prefix + body + line_reset) if is_line else body
@@ -653,14 +761,15 @@ def build_filter_chain(
     background_blur: int = 20,
     layout_mode: str = "portrait",
     pan_x: Optional[float] = None,
+    aspect: Optional[str] = None,
 ) -> str:
-    tw, th = config.TARGET_WIDTH, config.TARGET_HEIGHT
+    tw, th = resolve_canvas(aspect)
     is_vertical = info.height >= info.width
     mode = layout_mode if layout_mode in ("background", "landscape", "portrait", "split") else "portrait"
 
     if mode == "landscape":
-        # Whole source frame at its native ratio, letterboxed on a black 9:16
-        # canvas (no crop, no background fill).
+        # Whole source frame at its native ratio, letterboxed on a black
+        # canvas of the target size (no crop, no background fill).
         base = (
             f"[0:v]scale={tw}:{th}:force_original_aspect_ratio=decrease,"
             f"pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[base]"
@@ -676,7 +785,8 @@ def build_filter_chain(
         )
     elif mode == "split" and not is_vertical:
         # Two-speaker up/down split: left half -> top, right half -> bottom,
-        # each scaled to fill a 1080x960 band, then stacked into 1080x1920.
+        # each scaled to fill a full-width band half the target height, then
+        # stacked into the target canvas.
         half = th // 2
         base = (
             f"[0:v]crop=iw/2:ih:0:0,scale={tw}:{half},setsar=1[top];"
@@ -778,6 +888,111 @@ def _clamp_pan_x(value) -> Optional[float]:
         return None
 
 
+def clamp_segment_ranges(ranges: Optional[list[dict]], duration: float) -> list[dict]:
+    """Clamp [{start_s, end_s}] ranges to [0, duration]; drop empty/invalid ones.
+
+    Out-of-range segments are clamped instead of raising so a bad edit never
+    crashes a render (the API validates harder at the boundary).
+    """
+    out: list[dict] = []
+    for r in ranges or []:
+        try:
+            s = max(0.0, float(r["start_s"]))
+            e = float(r["end_s"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if duration and duration > 0:
+            s = min(s, duration)
+            e = min(e, duration)
+        if e - s >= 0.05:
+            out.append({"start_s": s, "end_s": e})
+    return out
+
+
+def rebase_segments(transcript: list[Segment], ranges: list[dict]) -> list[Segment]:
+    """Remap transcript segments/words from source time to a joined timeline.
+
+    `ranges` are ordered source-time windows (as joined by the concat step); each
+    window's words are shifted by the cumulative duration of the windows before
+    it. Word order (hence `words_override.i`) is preserved.
+    """
+    out: list[Segment] = []
+    offset = 0.0
+    for r in ranges:
+        rs, re_ = r["start_s"], r["end_s"]
+        for seg in transcript:
+            if seg.end <= rs or seg.start >= re_:
+                continue
+            words = []
+            for w in (seg.words or []):
+                if w.end <= rs or w.start >= re_:
+                    continue
+                words.append(Word(
+                    max(0.0, w.start - rs) + offset,
+                    max(0.0, min(w.end, re_) - rs) + offset,
+                    getattr(w, "text", ""),
+                ))
+            out.append(Segment(
+                start=max(0.0, seg.start - rs) + offset,
+                end=max(0.0, min(seg.end, re_) - rs) + offset,
+                text=seg.text,
+                words=words,
+            ))
+        offset += (re_ - rs)
+    return out
+
+
+def _concat_segment_ranges(source: Path, ranges: list[dict], work_dir: Path,
+                           info: VideoInfo, *, token=None) -> Path:
+    """Trim each range from `source` and join them (in order) into one file.
+
+    Single ffmpeg pass: one `-ss/-t` input per range plus a `concat` filter.
+    Streams are normalised (scale/pad/sar/fps) so differing seek points still
+    concatenate cleanly. Audio is joined too when the source has it.
+    """
+    n = len(ranges)
+    # libx264 + yuv420p needs even dimensions.
+    w = info.width - (info.width % 2)
+    h = info.height - (info.height % 2)
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+    for r in ranges:
+        cmd += ["-ss", f"{r['start_s']:.3f}",
+                "-t", f"{r['end_s'] - r['start_s']:.3f}", "-i", str(source)]
+    parts: list[str] = []
+    for i in range(n):
+        parts.append(
+            f"[{i}:v]setpts=PTS-STARTPTS,scale={w}:{h}:"
+            f"force_original_aspect_ratio=decrease,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v{i}]"
+        )
+        if info.has_audio:
+            parts.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+    if info.has_audio:
+        concat_in = "".join(f"[v{i}][a{i}]" for i in range(n))
+        parts.append(f"{concat_in}concat=n={n}:v=1:a=1[vout][aout]")
+    else:
+        concat_in = "".join(f"[v{i}]" for i in range(n))
+        parts.append(f"{concat_in}concat=n={n}:v=1:a=0[vout]")
+
+    out = work_dir / "combined_source.mp4"
+    cmd += ["-filter_complex", ";".join(parts), "-map", "[vout]"]
+    if info.has_audio:
+        cmd += ["-map", "[aout]"]
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p"]
+    if info.has_audio:
+        cmd += ["-c:a", "aac", "-b:a", "192k"]
+    cmd += ["-f", "mp4", str(out)]
+
+    if token is not None:
+        from app.cancel import run as _run
+        proc = _run(cmd, token=token, timeout=1200)
+    else:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+        raise RenderError(f"Gagal menggabungkan segmen klip: {proc.stderr.strip()[-500:]}")
+    return out
+
+
 def render_clip(
     source: Path,
     segments: list[Segment],
@@ -792,12 +1007,33 @@ def render_clip(
     info: Optional[VideoInfo] = None,
     audio: Optional[dict] = None,
     token=None,
+    clip_segments: Optional[list[dict]] = None,
 ) -> Path:
     if token is not None:
         token.check()
+    # Multi-segment clip: cut each range out of the source, join them in order,
+    # then run the existing single-span pipeline over that combined file. The
+    # transcript is rebased to the joined timeline so subtitles stay aligned.
+    face_tracking_disabled = False
+    if clip_segments:
+        info = info or probe_video(source, token=token)
+        ranges = clamp_segment_ranges(clip_segments, info.duration)
+        if ranges:
+            source = _concat_segment_ranges(source, ranges, work_dir, info, token=token)
+            if segments:
+                segments = rebase_segments(segments, ranges)
+            start = 0.0
+            end = sum(r["end_s"] - r["start_s"] for r in ranges)
+            info = None  # re-probe the combined file
+            face_tracking_disabled = True
     info = info or probe_video(source, token=token)
     duration = max(0.5, end - start)
     sub_cfg = (template or {}).get("subtitle", {}) if template else {}
+    vid_cfg = (template or {}).get("video", {}) if template else {}
+    # Canvas aspect (9:16 default, 4:5 IG feed, 1:1 square). Bad values are
+    # rejected at the API boundary; here a stray value fails the render loudly.
+    aspect = vid_cfg.get("aspect")
+    target_w, target_h = resolve_canvas(aspect)
 
     # Subtitles (ASS) + font resolution. The user's font CHOICE (font_name) is
     # honored by mapping it to a real font file; fontsdir is then derived from
@@ -821,6 +1057,9 @@ def render_clip(
         outline_w=int(sub_cfg.get("outline_w", 5)),
         shadow=int(sub_cfg.get("shadow", 2)),
         margin_v=int(sub_cfg.get("margin_v", 420)),
+        margin_l=int(sub_cfg.get("margin_l", 60)),
+        margin_r=int(sub_cfg.get("margin_r", 60)),
+        alignment=int(sub_cfg.get("alignment", 2)),
         words_per_phrase=int(sub_cfg.get("words_per_phrase", 4)),
         text_transform=sub_cfg.get("text_transform", "upper"),
         box=bool(sub_cfg.get("box", False)),
@@ -832,6 +1071,7 @@ def render_clip(
         transition=str(sub_cfg.get("transition", "word_bounce")),
         word_reveal=bool(sub_cfg.get("word_reveal", False)),
         words_override=sub_cfg.get("words_override"),
+        aspect=aspect,
     )
     ass_path.write_text(ass_doc, encoding="utf-8")
 
@@ -840,7 +1080,7 @@ def render_clip(
     overlay_cfg = _overlay_config(template, hook_text)
     if overlay_cfg and overlay_cfg.get("text"):
         try:
-            png = render_overlay(overlay_cfg)
+            png = render_overlay(overlay_cfg, canvas=(target_w, target_h))
             overlay_path = work_dir / f"hook_{start:.0f}_{end:.0f}.png"
             overlay_path.write_bytes(png)
         except Exception as exc:  # noqa: BLE001 — never fail a render for the hook
@@ -879,9 +1119,9 @@ def render_clip(
 
     # Face-tracking reframe (horizontal sources, portrait crop only).
     face_center_expr: Optional[str] = None
-    vid_cfg = (template or {}).get("video", {}) if template else {}
     layout_mode = str(vid_cfg.get("layout_mode", "portrait"))
     if (layout_mode == "portrait" and not (info.height >= info.width)
+            and not face_tracking_disabled
             and bool(vid_cfg.get("face_tracking", False))):
         try:
             from app.media.facetrack import track_faces
@@ -907,6 +1147,7 @@ def render_clip(
         background_blur=int(vid_cfg.get("background_blur", 20)),
         layout_mode=layout_mode,
         pan_x=pan_x,
+        aspect=aspect,
     )
 
     if bgm_index is not None:

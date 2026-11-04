@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -83,10 +84,22 @@ class Clip:
     thumbnail_path: str = ""
     style_overrides: Optional[dict[str, Any]] = None
     words_override: Optional[list[dict[str, Any]]] = None
+    # Multi-segment clips: ordered, non-overlapping source-time ranges. When set,
+    # start_s/end_s are the min/max bounds (kept in sync by the API boundary).
+    segments: Optional[list[dict[str, Any]]] = None
     created_at: float = field(default_factory=time.time)
 
     @property
     def duration(self) -> float:
+        # Multi-segment clips report the sum of the joined ranges, not the span.
+        if self.segments:
+            total = 0.0
+            for seg in self.segments:
+                try:
+                    total += max(0.0, float(seg["end_s"]) - float(seg["start_s"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+            return total
         return max(0.0, self.end_s - self.start_s)
 
 
@@ -148,6 +161,9 @@ def _clip_from_row(row: sqlite3.Row) -> Clip:
     words_override = _parse_json(
         row["words_override_json"] if "words_override_json" in row.keys() else None
     )
+    segments = _parse_json(
+        row["segments_json"] if "segments_json" in row.keys() else None
+    )
     return Clip(
         id=row["id"],
         job_id=row["job_id"],
@@ -169,6 +185,7 @@ def _clip_from_row(row: sqlite3.Row) -> Clip:
         thumbnail_path=row["thumbnail_path"] if "thumbnail_path" in row.keys() else "",
         style_overrides=style_overrides if isinstance(style_overrides, dict) else None,
         words_override=words_override if isinstance(words_override, list) else None,
+        segments=segments if isinstance(segments, list) else None,
         created_at=row["created_at"],
     )
 
@@ -239,6 +256,27 @@ def list_jobs(limit: int = 100, user_id: Optional[int] = None) -> list[Job]:
                 "ORDER BY created_at DESC LIMIT ?",
                 (user_id, limit),
             ).fetchall()
+    return [_job_from_row(r) for r in rows]
+
+
+# Queue writes "leased" for the short window between claim selection and the
+# status flip to "running"; include both so nothing in-flight is missed.
+_ACTIVE_RENDER_STATUSES = (JOB_QUEUED, "leased", JOB_RUNNING)
+
+
+def list_active_clip_renders() -> list[Job]:
+    """Child clip_render jobs still queued/running, oldest first.
+
+    Deliberately separate from list_jobs(), which hides every clip_render row
+    from the project list; the queue panel is the one place they surface.
+    """
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM jobs WHERE source_type = 'clip_render' "
+            f"AND status IN ({','.join('?' * len(_ACTIVE_RENDER_STATUSES))}) "
+            "ORDER BY created_at ASC",
+            _ACTIVE_RENDER_STATUSES,
+        ).fetchall()
     return [_job_from_row(r) for r in rows]
 
 
@@ -551,14 +589,16 @@ def add_clip(job_id: str, clip: Clip) -> None:
             """INSERT INTO clips
                (id, job_id, idx, created_at, start_s, end_s, viral_score, hook,
                 topic, caption, reason, risk_flags, verdict, verdict_msg,
-                output_path, rendered, style_overrides_json, words_override_json)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                output_path, rendered, style_overrides_json, words_override_json,
+                segments_json)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 clip.id, job_id, clip.idx, clip.created_at, clip.start_s, clip.end_s,
                 clip.viral_score, clip.hook, clip.topic, clip.caption, clip.reason,
                 json.dumps(clip.risk_flags), clip.verdict, clip.verdict_msg,
                 clip.output_path, 1 if clip.rendered else 0,
                 _dump_json(clip.style_overrides), _dump_json(clip.words_override),
+                _dump_json(clip.segments),
             ),
         )
         conn.commit()
@@ -572,8 +612,9 @@ def replace_clips(job_id: str, clips: Iterable[Clip]) -> None:
                 """INSERT INTO clips
                    (id, job_id, idx, created_at, start_s, end_s, viral_score, hook,
                     topic, caption, reason, risk_flags, verdict, verdict_msg,
-                    output_path, rendered, style_overrides_json, words_override_json)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    output_path, rendered, style_overrides_json, words_override_json,
+                    segments_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     clip.id, job_id, clip.idx, clip.created_at, clip.start_s,
                     clip.end_s, clip.viral_score, clip.hook, clip.topic,
@@ -581,6 +622,7 @@ def replace_clips(job_id: str, clips: Iterable[Clip]) -> None:
                     clip.verdict, clip.verdict_msg, clip.output_path,
                     1 if clip.rendered else 0,
                     _dump_json(clip.style_overrides), _dump_json(clip.words_override),
+                    _dump_json(clip.segments),
                 ),
             )
         conn.commit()
@@ -607,7 +649,7 @@ def update_clip(clip_id: str, **fields: Any) -> None:
         "hook", "topic", "caption", "verdict", "verdict_msg",
         "output_path", "rendered", "risk_flags", "viral_score",
         "status", "rank", "thumbnail_path",
-        "start_s", "end_s", "style_overrides", "words_override",
+        "start_s", "end_s", "style_overrides", "words_override", "segments",
     }
     cols, vals = [], []
     for key, value in fields.items():
@@ -615,7 +657,7 @@ def update_clip(clip_id: str, **fields: Any) -> None:
             continue
         if key == "risk_flags":
             value = json.dumps(value)
-        elif key in ("style_overrides", "words_override"):
+        elif key in ("style_overrides", "words_override", "segments"):
             key, value = f"{key}_json", _dump_json(value)
         elif key == "rendered":
             value = 1 if value else 0
@@ -682,3 +724,89 @@ def get_template_override(name: str) -> Optional[dict[str, Any]]:
         return None
     return {"id": row["id"], "name": row["name"], "preset_id": row["preset_id"],
             "props": json.loads(row["props_json"] or "{}")}
+
+
+# ---- Brand kits (saved style themes; flat JSON file, no DB migration) ----
+
+def _brand_kits_path() -> Path:
+    return config.DATA_DIR / "brand_kits.json"
+
+
+def _clean_style(style: Any) -> Any:
+    """Drop None/empty leaves so the on-disk JSON stays tidy."""
+    if isinstance(style, dict):
+        out = {}
+        for key, value in style.items():
+            value = _clean_style(value)
+            if value is None or value == "" or value == {} or value == []:
+                continue
+            out[key] = value
+        return out
+    if isinstance(style, list):
+        return [_clean_style(v) for v in style]
+    return style
+
+
+def _atomic_write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)  # atomic on the same filesystem
+
+
+def _read_brand_kits() -> list[dict[str, Any]]:
+    path = _brand_kits_path()
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    kits = data.get("kits") if isinstance(data, dict) else None
+    return kits if isinstance(kits, list) else []
+
+
+def list_brand_kits() -> list[dict[str, Any]]:
+    """All brand kits, newest (most recently updated) first."""
+    return sorted(_read_brand_kits(), key=lambda k: k.get("updated_at", ""), reverse=True)
+
+
+def get_brand_kit(kit_id: str) -> Optional[dict[str, Any]]:
+    return next((k for k in _read_brand_kits() if k.get("id") == kit_id), None)
+
+
+def save_brand_kit(name: str, style_overrides: dict[str, Any],
+                   kit_id: Optional[str] = None) -> dict[str, Any]:
+    """Upsert a brand kit. When `kit_id` matches an existing kit it is updated
+    (created_at kept); otherwise a new kit is created with a short id."""
+    now = datetime.now(timezone.utc).isoformat()
+    style = _clean_style(style_overrides or {})
+    with _lock:
+        kits = _read_brand_kits()
+        existing = next((k for k in kits if k.get("id") == kit_id), None) if kit_id else None
+        if existing is not None:
+            existing["name"] = name
+            existing["style_overrides"] = style
+            existing["updated_at"] = now
+            kit = existing
+        else:
+            kit = {
+                "id": kit_id or uuid.uuid4().hex[:12],
+                "name": name,
+                "created_at": now,
+                "updated_at": now,
+                "style_overrides": style,
+            }
+            kits.append(kit)
+        _atomic_write_json(_brand_kits_path(), {"kits": kits})
+    return kit
+
+
+def delete_brand_kit(kit_id: str) -> bool:
+    with _lock:
+        kits = _read_brand_kits()
+        remaining = [k for k in kits if k.get("id") != kit_id]
+        if len(remaining) == len(kits):
+            return False
+        _atomic_write_json(_brand_kits_path(), {"kits": remaining})
+        return True
