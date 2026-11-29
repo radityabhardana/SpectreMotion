@@ -169,6 +169,12 @@ def test_cancel_job_api_and_button_visibility(tmp_path, monkeypatch):
     assert 'style="display: inline-block;"' in resp_page.text
     assert 'id="btn-delete-job" class="btn btn-sm btn-danger" onclick="deleteSession()" style="display: none;"' in resp_page.text
 
+    # 2b. In workspace card, 'btn-card-cancel' must be rendered for in-progress/queued jobs
+    resp_studio = client.get("/studio")
+    assert resp_studio.status_code == 200
+    assert "btn-card-cancel" in resp_studio.text
+    assert f"cancelSession('{job.id}'" in resp_studio.text
+
     # 3. Cancel the job via POST /api/jobs/{job_id}/cancel
     resp_cancel = client.post(f"/api/jobs/{job.id}/cancel")
     assert resp_cancel.status_code == 200
@@ -185,9 +191,102 @@ def test_cancel_job_api_and_button_visibility(tmp_path, monkeypatch):
     assert 'id="btn-cancel" class="btn btn-sm btn-secondary" onclick="cancelJob()" style="display: none;"' in resp_page2.text
     assert 'id="btn-delete-job" class="btn btn-sm btn-danger" onclick="deleteSession()" style="display: inline-block;"' in resp_page2.text
 
+    # 5b. In /api/jobs, status is canceled
+    resp_api_jobs = client.get("/api/jobs")
+    assert resp_api_jobs.status_code == 200
+    canceled_job = next((j for j in resp_api_jobs.json() if j["id"] == job.id), None)
+    assert canceled_job is not None
+    assert canceled_job["status"] == "canceled"
+
     # 6. Delete session via POST /api/jobs/{job_id}/delete
     resp_del = client.post(f"/api/jobs/{job.id}/delete")
     assert resp_del.status_code == 200
     assert resp_del.json()["ok"] is True
     assert storage.get_job(job.id) is None
+
+
+def test_render_clip_job_cancel_marks_canceled_and_restores_clip(tmp_path, monkeypatch):
+    """Canceling a clip render job marks it canceled and restores clip status, not failed."""
+    import app.pipeline as pipeline
+    from app import cancel, config, storage
+    from app.adapters import registry
+    from app.db import migrate
+
+    dbp = tmp_path / "cancel_render.db"
+    monkeypatch.setattr(config, "DB_PATH", dbp)
+    monkeypatch.setattr(migrate.config, "DB_PATH", dbp)
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "UPLOAD_DIR", tmp_path / "uploads")
+    monkeypatch.setattr(config, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(config, "WORK_DIR", tmp_path / "work")
+    monkeypatch.setattr(config, "TRANSCRIPT_CACHE_DIR", tmp_path / "cache")
+    for modname in ("queue_sqlite", "events_memory"):
+        m = __import__(f"app.adapters.{modname}", fromlist=["config"])
+        monkeypatch.setattr(m.config, "DB_PATH", dbp)
+
+    config.ensure_dirs()
+    storage.init_db()
+    src = config.UPLOAD_DIR / "src.mp4"
+    src.write_bytes(b"video")
+
+    parent = storage.create_job(source_type="file", source_name="src.mp4", source_path=str(src))
+    clip = storage.Clip(id="clipcancel1", job_id=parent.id, idx=0, start_s=0.0, end_s=5.0, status="rendering")
+    storage.replace_clips(parent.id, [clip])
+
+    queue = registry.get_queue()
+    render_job_id = queue.enqueue("render_clip", {
+        "source_type": "clip_render",
+        "clip_id": clip.id,
+        "job_id": parent.id,
+    })
+    render_job = storage.get_job(render_job_id)
+    assert render_job is not None
+
+    token = cancel.new_token(render_job.id)
+    token.cancel()
+    try:
+        with pytest.raises(cancel.JobCancelled):
+            pipeline.render_clip_job(render_job)
+    finally:
+        cancel.clear(render_job.id)
+
+    assert storage.get_job(render_job.id).status == storage.JOB_CANCELED
+    assert storage.get_clip(clip.id).status == "candidate"
+
+    # Also verify POST /api/jobs/{parent_id}/cancel cancels active child clip_render jobs
+    from fastapi.testclient import TestClient
+    from app.web import app
+
+    clip2 = storage.Clip(id="clipcancel2", job_id=parent.id, idx=1, start_s=5.0, end_s=10.0, status="rendering")
+    storage.replace_clips(parent.id, [clip, clip2])
+    render_job_id2 = queue.enqueue("render_clip", {
+        "source_type": "clip_render",
+        "clip_id": clip2.id,
+        "job_id": parent.id,
+    })
+    client = TestClient(app)
+    resp = client.post(f"/api/jobs/{parent.id}/cancel")
+    assert resp.status_code == 200
+    assert storage.get_job(render_job_id2).status == storage.JOB_CANCELED
+    assert storage.get_clip(clip2.id).status == "candidate"
+
+
+def test_logging_redacting_formatter_covers_colon_equals_and_bearer():
+    """Secrets formatted with '=', ':', or 'Bearer ' must all be redacted without leaking."""
+    import logging
+    from app.logging_setup import _RedactingFormatter
+
+    fmt = _RedactingFormatter("%(message)s")
+    cases = [
+        ("token=abc123xyz", "token=***", "abc123xyz"),
+        ("api_key: secret123", "api_key: ***", "secret123"),
+        ("Bearer eyJhbGciOiJIUzI1NiJ9", "Bearer ***", "eyJhbGciOiJIUzI1NiJ9"),
+        ("Authorization: Bearer eyJsecret999", "Authorization: Bearer ***", "eyJsecret999"),
+    ]
+    for raw, expected, secret in cases:
+        rec = logging.LogRecord("test", logging.INFO, __file__, 1, raw, (), None)
+        out = fmt.format(rec)
+        assert out == expected
+        assert secret not in out
+
 

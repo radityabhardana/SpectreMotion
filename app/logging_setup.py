@@ -20,8 +20,8 @@ correlation_id: contextvars.ContextVar[str] = contextvars.ContextVar(
 )
 
 _REDACT_PATTERNS = [
-    re.compile(r"(?i)(authorization|api[_-]?key|token|password|secret)\s*[=:]\s*\S+"),
-    re.compile(r"(?i)Bearer\s+[A-Za-z0-9._\-]+"),
+    re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._\-]+"),
+    re.compile(r"(?i)(authorization|api[_-]?key|token|password|secret)(\s*[=:]\s*(?:Bearer\s+)?)\S+"),
 ]
 
 
@@ -35,7 +35,10 @@ class _RedactingFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         text = super().format(record)
         for pat in _REDACT_PATTERNS:
-            text = pat.sub(lambda m: m.group(0).split("=")[0] + "=***", text)
+            text = pat.sub(
+                lambda m: f"{m.group(1)}{m.group(2) if m.lastindex and m.lastindex >= 2 else ''}***",
+                text,
+            )
         return text
 
 

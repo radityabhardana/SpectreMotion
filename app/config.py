@@ -59,7 +59,7 @@ MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 2048)
 
 # ---- Fast scan (captions-first YouTube ingest) ----
 # Analyse captions without downloading video; clips pull a padded segment on demand.
-FAST_SCAN_DEFAULT = _bool("FAST_SCAN_DEFAULT", True)
+FAST_SCAN_DEFAULT = _bool("FAST_SCAN_DEFAULT", False)
 # Never cut a single source segment longer than this (seconds).
 FAST_SCAN_MAX_SEGMENT_S = _float("FAST_SCAN_MAX_SEGMENT_S", 120)
 # Padding added before/after a clip window when downloading its segment.
@@ -119,6 +119,7 @@ WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "") or None
 WHISPER_BEAM_SIZE = _int("WHISPER_BEAM_SIZE", 3)
 WHISPER_VAD_FILTER = _bool("WHISPER_VAD_FILTER", True)
+WHISPER_CPU_THREADS = _int("WHISPER_CPU_THREADS", 0)
 
 # ---- LLM ----
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://127.0.0.1:20128/v1").rstrip("/")

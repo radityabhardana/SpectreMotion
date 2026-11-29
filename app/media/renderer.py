@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -454,6 +455,7 @@ def build_ass(
     splitting: str = "20letters",
     highlight_type: str = "current",
     transition: str = "word_bounce",
+    bounce_intensity: float = 1.0,
     word_reveal: bool = False,
     words_override: Optional[list] = None,
     aspect: Optional[str] = None,
@@ -578,6 +580,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             for phrase in groups:
                 _emit_karaoke(emit, phrase, clip_start, highlight_color, primary_color, xf,
                               highlight_type=highlight_type, transition=transition,
+                              bounce_intensity=bounce_intensity,
                               word_reveal=word_reveal, text_for=_word_text,
                               decorate=_decorate)
         elif seg.text and seg.text.strip():
@@ -605,6 +608,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str, xf=None,
                   highlight_type: str = "current", transition: str = "word_bounce",
+                  bounce_intensity: float = 1.0,
                   word_reveal: bool = False, text_for=None, decorate=None) -> None:
     hi = _hex_to_ass_bgr(highlight)
     pr = _hex_to_ass_bgr(primary)
@@ -618,24 +622,36 @@ def _emit_karaoke(emit, phrase, clip_start: float, highlight: str, primary: str,
         return decorate(w, xf(_clean_sub_text(text_for(w))))
 
     t_mode = str(transition or "none").lower()
+    bi = max(0.0, min(2.0, float(bounce_intensity)))
     is_line = t_mode.startswith("sub")
     # Line-level transitions scale the whole phrase: the tag is emitted once at
     # the start of the line and applies until it is reset at the end.
     line_prefix = line_reset = ""
-    if is_line:
+    if bi <= 0.01 or t_mode == "none":
+        anim_pop = anim_reset = ""
+    elif is_line:
+        s = round(100 + 12 * bi)
         if "slide" in t_mode:
-            line_prefix = r"{\fscy112\t(0,160,\fscy100)}"
+            line_prefix = f"{{\\fscy{s}\\t(0,160,\\fscy100)}}"
             line_reset = r"{\fscy100}"
         else:
-            line_prefix = r"{\fscx112\fscy112\t(0,180,\fscx100\fscy100)}"
+            line_prefix = f"{{\\fscx{s}\\fscy{s}\\t(0,180,\\fscx100\\fscy100)}}"
             line_reset = r"{\fscx100\fscy100}"
         anim_pop = anim_reset = ""
     elif "bounce" in t_mode:
-        anim_pop = r"{\fscx114\fscy114\t(0,180,\fscx108\fscy108)}"
+        s1 = round(100 + 14 * bi)
+        s2 = round(100 + 28 * bi)
+        anim_pop = f"{{\\fscx{s1}\\fscy{s1}\\t(0,80,\\fscx{s2}\\fscy{s2})\\t(80,180,\\fscx100\\fscy100)}}"
+        anim_reset = r"{\fscx100\fscy100}"
+    elif "pop" in t_mode:
+        s2 = round(100 + 32 * bi)
+        anim_pop = f"{{\\fscx{s2}\\fscy{s2}\\t(0,140,\\fscx100\\fscy100)}}"
         anim_reset = r"{\fscx100\fscy100}"
     elif "slide" in t_mode:
-        anim_pop = r"{\fscy112\t(0,150,\fscy100)}"
-        anim_reset = r"{\fscy100}"
+        sx = round(100 - 8 * bi)
+        sy = round(100 + 22 * bi)
+        anim_pop = f"{{\\fscx{sx}\\fscy{sy}\\t(0,150,\\fscx100\\fscy100)}}"
+        anim_reset = r"{\fscx100\fscy100}"
     else:
         # "none" must not animate at all.
         anim_pop = anim_reset = ""
@@ -749,14 +765,53 @@ def build_audio_filter(
     return graph
 
 
+def _build_motion_zoompan(
+    preset: str, intensity: float, duration: float, tw: int, th: int,
+) -> str:
+    """Build an FPS-normalized FFmpeg zoompan expression for kinetic camera motion."""
+    frames = max(1, int(duration * 30))
+    amp = max(0.25, min(2.5, float(intensity)))
+    x_expr = "iw/2-(iw/zoom/2)"
+    y_expr = "ih/2-(ih/zoom/2)"
+
+    if preset == "ken_burns":
+        delta = 0.14 * amp
+        z = f"min(1.0+{delta:.4f}*on/{frames},{1.0 + delta:.4f})"
+    elif preset == "pulse":
+        base_z = 1.0 + 0.02 * amp
+        swing = 0.10 * amp
+        z = f"{base_z:.4f}+{swing:.4f}*(0.5-0.5*cos(2*PI*on/120))"
+    elif preset == "drift":
+        z = f"{1.0 + 0.12 * amp:.4f}"
+        span = max(90, frames)
+        x_expr = f"(iw-iw/zoom)*(0.5+0.42*sin(2*PI*on/{span}))"
+        y_expr = f"(ih-ih/zoom)*(0.5+0.25*cos(2*PI*on/{span}))"
+    else:  # "punch_in"
+        punch = 0.12 * amp
+        kick = 0.05 * amp
+        z = f"1.0+{punch:.4f}*min(1,on/18)+{kick:.4f}*(0.5-0.5*cos(2*PI*on/180))"
+
+    return (
+        f"[base]fps=30,zoompan=z='{z}':d=1:x='{x_expr}':y='{y_expr}'"
+        f":s={tw}x{th}:fps=30,trim=duration={duration:.3f},setpts=PTS-STARTPTS[vz]"
+    )
+
+
 def build_filter_chain(
     info: VideoInfo,
     ass_filename: str,
     *,
     overlay_index: Optional[int] = None,
+    watermark_index: Optional[int] = None,
+    watermark_cfg: Optional[dict] = None,
     display_seconds: float = 3.0,
     duration: float = 0.0,
     dynamic_zoom: bool = False,
+    motion_preset: Optional[str] = None,
+    motion_intensity: float = 1.0,
+    hook_animation: str = "pop",
+    progress_bar: str = "none",
+    progress_bar_color: str = "#00FF66",
     face_center_expr: Optional[str] = None,
     background_blur: int = 20,
     layout_mode: str = "portrait",
@@ -822,29 +877,151 @@ def build_filter_chain(
             f"crop={tw}:{th},setsar=1[base]"
         )
 
-    # Optional dynamic zoom (2short-style subtle Ken Burns) to avoid a static
-    # frame. zoompan works on the already-sized [base] stream.
-    if dynamic_zoom and duration > 0:
-        frames = max(1, int(duration * 30))
-        # Slow zoom from 1.0 to ~1.08 then hold; gentle and center-anchored.
-        z = "min(1.0+0.08*on/{f},1.08)".replace("{f}", str(frames))
-        zoom_expr = (
-            f"[base]zoompan=z='{z}':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-            f":s={tw}x{th}:fps=30,trim=duration={duration:.3f},setpts=PTS-STARTPTS[vz]"
-        )
+    # Kinetic camera motion (zoompan works on the already-sized [base] stream).
+    effective_motion = (
+        str(motion_preset).lower()
+        if motion_preset is not None
+        else ("punch_in" if dynamic_zoom else "none")
+    )
+    if effective_motion not in ("none", "punch_in", "ken_burns", "pulse", "drift"):
+        effective_motion = "punch_in" if dynamic_zoom else "none"
+    if effective_motion != "none" and duration > 0:
+        zoom_expr = _build_motion_zoompan(effective_motion, motion_intensity, duration, tw, th)
         chain = f"{base};{zoom_expr};[vz]subtitles={ass_filename}[vsub]"
     else:
         chain = f"{base};[base]subtitles={ass_filename}[vsub]"
 
+    curr_v = "vsub"
     if overlay_index is not None:
+        h_anim = str(hook_animation or "pop").lower()
+        ds = max(0.35, float(display_seconds))
+        fade_out_st = max(0.35, ds - 0.35)
+        if h_anim == "none":
+            ov_filter = f"[{overlay_index}:v]format=rgba[ov]"
+            ov_xy = "x=0:y=0"
+        else:
+            ov_filter = (
+                f"[{overlay_index}:v]format=rgba,"
+                f"fade=t=in:st=0:d=0.30:alpha=1,"
+                f"fade=t=out:st={fade_out_st:.2f}:d=0.35:alpha=1[ov]"
+            )
+            if h_anim == "slide_up":
+                ov_xy = "x=0:y='if(lt(t,0.35),70*pow(1-t/0.35,2),0)'"
+            elif h_anim == "slide_down":
+                ov_xy = "x=0:y='if(lt(t,0.35),-70*pow(1-t/0.35,2),0)'"
+            elif h_anim == "pop":
+                ov_xy = "x=0:y='if(lt(t,0.28),-24*pow(1-t/0.28,2)*cos(10*t),0)'"
+            else:  # "fade"
+                ov_xy = "x=0:y=0"
         chain += (
-            f";[{overlay_index}:v]format=rgba,"
-            f"fade=t=in:st=0:d=0.3:alpha=1[ov];"
-            f"[vsub][ov]overlay=0:0:enable='between(t,0,{display_seconds:.2f})'[v]"
+            f";{ov_filter};"
+            f"[{curr_v}][ov]overlay={ov_xy}:enable='between(t,0,{ds:.2f})'[v_ov]"
         )
-    else:
-        chain += ";[vsub]null[v]"
+        curr_v = "v_ov"
+
+    if watermark_index is not None and watermark_cfg:
+        wm_type = str(watermark_cfg.get("type") or "image").lower()
+        pos = watermark_cfg.get("position", "tr")
+        w_px = max(20, min(600, int(watermark_cfg.get("width", 120))))
+        opacity = max(0.05, min(1.0, float(watermark_cfg.get("opacity", 0.8))))
+        margin = max(0, min(300, int(watermark_cfg.get("margin", 36))))
+        if pos == "tl":
+            x_expr, y_expr = str(margin), str(margin)
+        elif pos == "bl":
+            x_expr, y_expr = str(margin), f"H-h-{margin}"
+        elif pos == "br":
+            x_expr, y_expr = f"W-w-{margin}", f"H-h-{margin}"
+        else:  # "tr" default
+            x_expr, y_expr = f"W-w-{margin}", str(margin)
+        if wm_type == "text":
+            chain += (
+                f";[{watermark_index}:v]format=rgba,"
+                f"colorchannelmixer=aa={opacity:.2f}[wm];"
+                f"[{curr_v}][wm]overlay={x_expr}:{y_expr}[v_wm]"
+            )
+        else:
+            chain += (
+                f";[{watermark_index}:v]scale={w_px}:-1,format=rgba,"
+                f"colorchannelmixer=aa={opacity:.2f}[wm];"
+                f"[{curr_v}][wm]overlay={x_expr}:{y_expr}[v_wm]"
+            )
+        curr_v = "v_wm"
+
+    pb_pos = str(progress_bar or "none").lower()
+    if pb_pos in ("top", "bottom") and duration > 0:
+        pb_hex = re.sub(r"[^0-9a-fA-F]", "", str(progress_bar_color or ""))
+        if len(pb_hex) != 6:
+            pb_hex = "00FF66"
+        bar_h = 10
+        y_pb = 0 if pb_pos == "top" else (th - bar_h)
+        chain += (
+            f";[{curr_v}]drawbox=x=0:y={y_pb}:w={tw}:h={bar_h}:color=black@0.35:t=fill[v_pbg];"
+            f"color=c=0x{pb_hex}:s={tw}x{bar_h}:r=30:d={duration:.3f},format=rgba[pbar];"
+            f"[v_pbg][pbar]overlay=x='-w+w*min(1,t/{duration:.3f})':y={y_pb}:shortest=1[v_pb]"
+        )
+        curr_v = "v_pb"
+
+    chain += f";[{curr_v}]null[v]"
     return chain
+
+
+def _prepare_watermark(watermark_cfg: dict, work_dir: Path) -> Optional[Path]:
+    wm_type = str(watermark_cfg.get("type") or "image").lower()
+    work_dir.mkdir(parents=True, exist_ok=True)
+    wm_file = work_dir / "watermark.png"
+    if wm_type == "text":
+        text = str(watermark_cfg.get("text") or "").strip()[:80]
+        if not text:
+            return None
+        from PIL import Image, ImageDraw
+        from app.media.overlay import _load_font, parse_color
+
+        font_size = max(14, min(160, int(watermark_cfg.get("font_size") or 36)))
+        font_path = resolve_font_path(
+            None, watermark_cfg.get("font_name") or "Montserrat", 700
+        )
+        font = _load_font(font_path, font_size)
+        color = parse_color(watermark_cfg.get("color") or "#FFFFFF")
+
+        dummy = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+        dummy_draw = ImageDraw.Draw(dummy)
+        bbox = dummy_draw.textbbox((0, 0), text, font=font)
+        tw = max(1, bbox[2] - bbox[0])
+        th = max(1, bbox[3] - bbox[1])
+        pad = 10
+        img = Image.new("RGBA", (tw + pad * 2 + 4, th + pad * 2 + 4), (0, 0, 0, 0))
+        ox = pad - bbox[0]
+        oy = pad - bbox[1]
+        draw = ImageDraw.Draw(img)
+        draw.text((ox + 2, oy + 2), text, font=font, fill=(0, 0, 0, 150))
+        draw.text((ox, oy), text, font=font, fill=color)
+        img.save(wm_file, format="PNG")
+        return wm_file
+
+    raw = watermark_cfg.get("image_data") or watermark_cfg.get("image_path")
+    if not raw:
+        return None
+    if str(raw).startswith("data:"):
+        import base64
+        _, b64 = str(raw).split(",", 1) if "," in str(raw) else ("", str(raw))
+        wm_file.write_bytes(base64.b64decode(b64))
+        return wm_file
+    p = Path(raw)
+    if p.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+        log.warning("Watermark image_path ditolak (ekstensi tidak diizinkan): %s", raw)
+        return None
+    try:
+        resolved = p.resolve()
+        allowed_roots = (config.DATA_DIR.resolve(), (config.REPO_ROOT / "assets").resolve())
+        if not any(resolved.is_relative_to(root) for root in allowed_roots):
+            log.warning("Watermark image_path ditolak (di luar direktori yang diizinkan): %s", raw)
+            return None
+    except OSError:
+        return None
+    if resolved.is_file():
+        shutil.copyfile(resolved, wm_file)
+        return wm_file
+    return None
 
 
 def _overlay_config(template: Optional[dict], hook_text: str) -> Optional[dict]:
@@ -1069,6 +1246,7 @@ def render_clip(
         splitting=str(sub_cfg.get("splitting", "20letters")),
         highlight_type=str(sub_cfg.get("highlight_type", "current")),
         transition=str(sub_cfg.get("transition", "word_bounce")),
+        bounce_intensity=float(1.0 if sub_cfg.get("bounce_intensity") is None else sub_cfg.get("bounce_intensity")),
         word_reveal=bool(sub_cfg.get("word_reveal", False)),
         words_override=sub_cfg.get("words_override"),
         aspect=aspect,
@@ -1096,12 +1274,26 @@ def render_clip(
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
            "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(source)]
     overlay_index: Optional[int] = None
+    curr_input_idx = 1
     if overlay_path is not None:
         # A single PNG looped as a still image. The input MUST be bounded
         # (`-t` on the image input) or ffmpeg keeps looping forever and the
         # graph hangs when combined with +faststart.
         cmd += ["-loop", "1", "-t", f"{duration:.3f}", "-i", str(overlay_path)]
-        overlay_index = 1
+        overlay_index = curr_input_idx
+        curr_input_idx += 1
+
+    watermark_index: Optional[int] = None
+    watermark_cfg = vid_cfg.get("watermark")
+    if watermark_cfg and watermark_cfg.get("enabled"):
+        try:
+            wm_file = _prepare_watermark(watermark_cfg, work_dir)
+            if wm_file and wm_file.is_file():
+                cmd += ["-loop", "1", "-t", f"{duration:.3f}", "-i", str(wm_file)]
+                watermark_index = curr_input_idx
+                curr_input_idx += 1
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Watermark gagal disiapkan: %s", exc)
 
     # Optional background music. A missing/unresolvable track is a warning, not
     # a failure: the clip renders without BGM rather than aborting.
@@ -1115,7 +1307,8 @@ def render_clip(
         else:
             # Loop short BGM so it covers the whole clip; -shortest bounds it.
             cmd += ["-stream_loop", "-1", "-i", str(bgm_path)]
-            bgm_index = 2 if overlay_path is not None else 1
+            bgm_index = curr_input_idx
+            curr_input_idx += 1
 
     # Face-tracking reframe (horizontal sources, portrait crop only).
     face_center_expr: Optional[str] = None
@@ -1138,11 +1331,19 @@ def render_clip(
     if face_center_expr or layout_mode != "portrait":
         pan_x = None
 
+    hook_cfg = (template or {}).get("hook", {}) if template else {}
     filter_chain = build_filter_chain(
         info, sub_expr, overlay_index=overlay_index,
-        display_seconds=float((template or {}).get("hook", {}).get("display_seconds", 3)),
+        watermark_index=watermark_index,
+        watermark_cfg=watermark_cfg if (watermark_index is not None) else None,
+        display_seconds=float(hook_cfg.get("display_seconds", 3)),
         duration=duration,
         dynamic_zoom=bool(vid_cfg.get("dynamic_zoom", False)),
+        motion_preset=vid_cfg.get("motion_preset"),
+        motion_intensity=float(vid_cfg.get("motion_intensity", 1.0)),
+        hook_animation=str(hook_cfg.get("animation", "pop")),
+        progress_bar=str(vid_cfg.get("progress_bar", "none")),
+        progress_bar_color=str(vid_cfg.get("progress_bar_color") or sub_cfg.get("highlight_color") or "#00FF66"),
         face_center_expr=face_center_expr,
         background_blur=int(vid_cfg.get("background_blur", 20)),
         layout_mode=layout_mode,

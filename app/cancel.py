@@ -112,6 +112,11 @@ def run(cmd: list[str], *, token: Optional[CancelToken] = None,
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.terminate()
+        try:
+            proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
         raise
     finally:
         if token is not None:

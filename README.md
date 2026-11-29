@@ -33,20 +33,25 @@ Aplikasi otomatisasi untuk memotong video horizontal panjang menjadi klip vertik
 
 ## Gambaran Umum
 
-SpectreMotion dirancang sebagai alternatif self-hosted untuk layanan seperti 2short.ai atau Opus Clip. Aplikasi memproses input video dari URL YouTube atau berkas lokal, mengekstrak audio, mendeteksi topik dan momen berpotensi viral menggunakan LLM, lalu merender video 9:16 lengkap dengan subtitle karaoke dan banner judul pancingan (hook).
+SpectreMotion adalah **Local-First AI Shorts Workstation** (alternatif self-hosted untuk layanan seperti 2short.ai atau Opus Clip). Aplikasi memproses input video dari URL YouTube, Google Drive, atau berkas lokal, mengekstrak audio, mendeteksi topik dan momen berpotensi viral menggunakan LLM, lalu merender klip siap unggah (`9:16`, `4:5`, atau `1:1`) lengkap dengan subtitle karaoke, banner judul pancingan (hook), watermark logo, dan BGM auto-ducking.
+
+Aplikasi mendukung **Dual-Mode Runtime**:
+- **Personal Mode (`SPECTRE_PERSONAL=1`, pre-aktif di `.env.example` & `MULAI_PERSONAL.bat`)**: Dirancang untuk workstation kreator tunggal; melewati login dan langsung membuka Workspace Cockpit (`/studio`).
+- **Production Mode (`SPECTRE_PERSONAL=0`, fallback kode saat variabel tidak diset)**: Menyajikan landing page (`/`), autentikasi multi-user (`scrypt` + sesi ter-hash) di `/login`, serta isolasi kepemilikan sesi per pengguna (registrasi publik otomatis ditutup setelah akun admin pertama dibuat, kecuali `SPECTRE_ALLOW_REGISTER=1`).
 
 ---
 
 ## Fitur Utama
 
-- **Transkripsi Kata demi Kata (Whisper)**: Ekstraksi ucapan dengan timestamp presisi tinggi per kata untuk kebutuhan subtitle animasi karaoke. Dilengkapi sistem caching agar video yang sama tidak perlu ditranskripsi berulang kali.
-- **Deteksi Momen Viral (LLM)**: Menilai dan memilih bagian video terbaik berdasarkan 5 indikator virality (hook strength, emotional intensity, shareability, clarity, payoff). Menyertakan pembuatan caption dan hashtag siap pakai.
-- **Live Phone Preview**: Tampilan kanvas 9:16 interaktif untuk mengecek posisi video mentah, animasi subtitle karaoke, dan banner hook secara real-time sebelum melakukan render final.
-- **Kustomisasi Hook Langsung di Preview**: Pengaturan banner judul hook (0-3 detik) terintegrasi langsung di modal pratinjau klip dengan preset instan, slider ukuran, radius sudut bubble, warna teks, dan highlight kata khusus.
-- **Face Tracking 9:16**: Pelacakan posisi wajah pembicara menggunakan OpenCV agar subjek selalu berada di area tengah layar pada video rasio vertikal.
-- **Preset Subtitle Siap Pakai**: Mendukung berbagai gaya populer (Hormozi, Super Simple, Simple Boxy, They Are Spoken, Subtitles, dll) serta kustomisasi font, ukuran, warna sorotan, dan posisi drag-and-drop.
-- **Manajemen Sesi dan Riwayat**: Dashboard pencarian, pemutaran klip, pengunduhan file MP4, serta fitur hapus sesi massal (batch delete) untuk menghemat ruang disk.
-- **Antarmuka Ganda**: Tersedia dashboard web modern dan integrasi bot Telegram untuk memproses video langsung lewat aplikasi pesan.
+- **Workspace Cockpit (`/studio`)**: Omni-Bar Ingest 1-baris untuk URL YouTube/Drive maupun upload file lokal, galeri popover **17 preset gaya visual**, strip antrean aktif, pustaka sesi dengan pembersihan cache tuntas (*zero-leak*), serta **Sidebar Kanal YouTube Pantauan** dengan live search channel tanpa API key dan tombol 1-klik **Buat Klip**.
+- **Transkripsi Kata demi Kata (Whisper) & Fast-Scan**: Ekstraksi ucapan dengan timestamp presisi tinggi per kata (`faster-whisper`) dan cache lokal berbasis signature file. Mendukung mode **Fast-Scan** (`FAST_SCAN_DEFAULT=1`) untuk menganalisis caption YouTube (VTT) terlebih dahulu dan mengunduh segmen video secara on-demand.
+- **Deteksi Momen Viral (LLM)**: Menilai dan memilih bagian video terbaik berdasarkan 5 indikator virality (*hook strength, emotional intensity, shareability, clarity, payoff*). Menyertakan pembuatan caption dan hashtag siap pakai.
+- **Studio Editor 3-Panel & Direct Canvas Manipulation (`/jobs/{job_id}`)**:
+  - **Kanvas Interaktif Multi-Rasio (`9:16`, `4:5`, `1:1`)**: Drag & resize teks hook/subtitle langsung di kanvas, inline edit teks, panduan zona aman (TikTok/Reels/Shorts), serta deteksi & tombol tata rapi anti-tabrakan teks.
+  - **Penyuntingan Lanjutan**: Pemotongan multi-segmen (*split at playhead* + FFmpeg concat), editor naskah kata per kata (cari/ganti, highlight warna ASS, auto-emoji viral), watermark logo overlay, BGM dengan auto-ducking (`-18dB`), serta potong jeda hening otomatis (*silence trim*).
+  - **17 Preset & Brand Kit 1-Klik**: Mendukung gaya populer (Hormozi, CapCut Modern, Cyber Neon, Simple Boxy, Spoken, dll.) serta penyimpanan Brand Kit kustom (`data/brand_kits.json`) untuk diterapkan massal.
+- **Face Tracking & Layout Video (OpenCV + FFmpeg)**: Pelacakan posisi wajah pembicara menggunakan OpenCV Haar Cascade serta dukungan mode tata letak (`portrait`, `landscape`, `background`, `split`) dan gerak kamera dinamis (`punch_in`, `ken_burns`, `pulse`, `drift`).
+- **Antarmuka Ganda**: Tersedia dashboard web modern (dengan *embedded worker* bawaan secara default) dan integrasi bot Telegram untuk memproses video langsung lewat aplikasi pesan.
 
 ---
 
@@ -188,15 +193,19 @@ Kustomisasi banner judul pancingan (hook 0-3 detik) kini terintegrasi langsung d
 
 | Variabel | Default | Deskripsi |
 | :--- | :--- | :--- |
+| `SPECTRE_PERSONAL` | `0` (kode) / `1` (`.env.example`) | `1` untuk mode workstation tunggal (tanpa login, langsung ke `/studio`); `0` untuk mode produksi multi-user (juga menjadi fallback aman jika env tidak diset). |
+| `SPECTRE_ALLOW_REGISTER` | `0` | Buka kembali pendaftaran publik setelah admin pertama dibuat (`1` = terbuka). |
+| `EMBEDDED_WORKER` | `1` | Jalankan background worker di dalam proses web FastAPI (`0` jika menjalankan `python -m app.worker` terpisah). |
 | `LLM_BASE_URL` | `http://127.0.0.1:20128/v1` | URL endpoint AI (kompatibel OpenAI format). |
-| `LLM_MODEL` | `gemini-2.5-flash` | Model AI untuk analisis dan penilaian momen viral. |
-| `LLM_API_KEY` | `sk-dummy` | Kunci API LLM jika diperlukan oleh penyedia. |
+| `LLM_MODEL` | `auto` | Model AI untuk analisis dan penilaian momen viral. |
+| `LLM_API_KEY` | *(kosong)* | Kunci API LLM jika diperlukan oleh penyedia. |
 | `WHISPER_MODEL` | `small` | Ukuran model Faster-Whisper (`tiny`, `base`, `small`, `medium`, `large-v3`). |
 | `WHISPER_COMPUTE_TYPE` | `int8` | Tipe komputasi (`int8`, `float16`, `float32`). |
-| `APP_TOKEN` | *(kosong)* | Kunci token jika web dipasang proteksi autentikasi. |
+| `FAST_SCAN_DEFAULT` | `0` | `1` untuk analisis caption YouTube (VTT) tanpa unduh video penuh terlebih dahulu; `0` unduh penuh (default). |
+| `APP_TOKEN` | *(kosong)* | Token akses legacy opsional untuk proteksi autentikasi. |
 | `MAX_PROPOSED_CLIPS` | `25` | Jumlah maksimal momen yang diusulkan oleh AI per video. |
 | `OUTPUT_DIR` | `data/output` | Direktori penyimpanan berkas video MP4 hasil render. |
-| `TARGET_WIDTH` / `HEIGHT` | `1080` / `1920` | Resolusi output kanvas vertikal (9:16). |
+| `TARGET_WIDTH` / `HEIGHT` | `1080` / `1920` | Resolusi dasar kanvas vertikal (`9:16`; editor juga mendukung `4:5` dan `1:1`). |
 
 ---
 
@@ -253,25 +262,39 @@ pytest -q -p no:warnings
 ```
 SpectreMotion/
 ├── app/
-│   ├── adapters/          # Implementasi antrean SQLite, LLM, dan storage
-│   ├── db/                # Skrip migrasi skema database SQLite
-│   ├── ingest/            # Downloader YouTube (yt-dlp) dan parser file lokal
-│   ├── media/             # Modul Whisper, Analyzer LLM, Overlay, dan Renderer FFmpeg
-│   ├── web/               # Controller FastAPI, template Jinja2, dan static CSS/JS
+│   ├── adapters/          # Implementasi antrean SQLite, EventBus SSE, LLM, Whisper, & storage lokal
+│   ├── db/                # Runner dan skrip migrasi skema SQLite (0001..0008)
+│   ├── ingest/            # Downloader YouTube (yt-dlp/VTT/channel), Google Drive, & oEmbed URL parser
+│   ├── media/             # Whisper, Analyzer LLM, FaceTrack OpenCV, Overlay Pillow, & Renderer FFmpeg
+│   ├── web/               # Template Jinja2 (index, job, landing, login), static CSS, & font OFL lokal
+│   ├── audit.py           # Audit logger JSONL
+│   ├── auth.py            # Autentikasi scrypt, session token, rate limit, & ownership guard
 │   ├── bot.py             # Layanan bot Telegram
-│   ├── config.py          # Parser konfigurasi .env
-│   ├── hookstudio.py      # Endpoint dan logika preview Hook Studio
-│   ├── pipeline.py        # Orkestrasi alur pemrosesan dan render klip
-│   ├── presets.py         # Preset gaya subtitle dan loader template
-│   ├── storage.py         # Lapisan akses database SQLite
+│   ├── campaign.py        # Validator & evaluator aturan kepatuhan campaign
+│   ├── campaign_compiler.py # Compiler aturan ToS berbasis LLM menjadi profil campaign
+│   ├── cancel.py          # Registry token pembatalan kooperatif lintas proses
+│   ├── clipsource.py      # Resolusi sumber video per klip & unduh segmen on-demand
+│   ├── config.py          # Parser konfigurasi .env & feature flags
+│   ├── errors.py          # Hirarki exception terstruktur
+│   ├── hookstudio.py      # Endpoint API template & preview PNG Hook Studio
+│   ├── logging_setup.py   # Konfigurasi logging terstruktur & redaksi secret
+│   ├── pipeline.py        # Orkestrasi alur pemrosesan video & render klip individual
+│   ├── ports.py           # Antarmuka Protocol arsitektur heksagonal
+│   ├── presets.py         # 17 preset gaya visual built-in & template loader
+│   ├── state_store.py     # Persistensi state berbasis Git untuk runner efemeral
+│   ├── storage.py         # Lapisan akses database SQLite, Brand Kits, Channel Bookmarks, & purge aset
+│   ├── web.py             # Aplikasi & router FastAPI (UI, REST API, SSE, embedded worker)
 │   └── worker.py          # Background worker pemroses antrean render
-├── data/                  # Direktori database lokal, video upload, dan hasil render
-├── deploy/                # Berkas konfigurasi deployment systemd dan reverse proxy
+├── assets/                # Aset lokal seperti BGM untuk auto-ducking
+├── data/                  # Database lokal, upload, segmen, cache transkrip, brand kits, & hasil render
+├── deploy/                # Berkas konfigurasi deployment systemd dan Caddyfile
 ├── docs/                  # Dokumentasi pendukung dan aset gambar
 │   └── assets/            # Folder peletakan screenshot dan visual dokumentasi
 ├── templates/             # Template konfigurasi hook default (JSON)
-├── tests/                 # Rangkaian automated test suite
-├── JALANKAN_WEB.bat       # Launcher instan web untuk Windows
-├── JALANKAN_BOT.bat       # Launcher instan bot Telegram untuk Windows
+├── tests/                 # Rangkaian automated test suite hermetis
+├── JALANKAN_WEB.bat       # Launcher web untuk Windows
+├── JALANKAN_BOT.bat       # Launcher bot Telegram untuk Windows
+├── MULAI_PERSONAL.bat     # Launcher 1-klik mode Personal
+├── MULAI_PRODUCTION.bat   # Launcher mode Production
 └── requirements.txt       # Daftar pustaka Python yang dibutuhkan
 ```

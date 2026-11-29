@@ -33,9 +33,11 @@ _FIXTURE_SEGMENTS = [
 class FakeTranscriber:
     """TranscriberPort that ignores input and returns a fixed transcript."""
 
-    def transcribe(self, video_path: str, work_dir: str, *, token=None) -> Transcript:
+    def transcribe(self, video_path: str, work_dir: str, *, token=None, on_progress=None) -> Transcript:
         if token is not None:
             token.check()
+        if on_progress is not None:
+            on_progress(14.0, 14.0)
         return Transcript(language="id", duration=14.0, segments=list(_FIXTURE_SEGMENTS))
 
 

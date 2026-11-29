@@ -9,6 +9,7 @@ User=spectre
 WorkingDirectory=/opt/spectremotion
 EnvironmentFile=-/opt/spectremotion/.env
 Environment=OMP_NUM_THREADS=1
+Environment=EMBEDDED_WORKER=0
 ExecStart=/opt/spectremotion/.venv/bin/uvicorn app.web:app --host 127.0.0.1 --port 8080
 Restart=on-failure
 RestartSec=5

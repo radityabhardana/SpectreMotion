@@ -7,6 +7,7 @@ can be swapped via config without touching this file.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import shutil
 import uuid
@@ -30,6 +31,28 @@ def _segments_for_window(segments, start: float, end: float) -> str:
     return " ".join(parts)
 
 
+def _fmt_mmss(seconds: float) -> str:
+    total = max(0, int(round(seconds)))
+    mins, secs = divmod(total, 60)
+    return f"{mins:02d}:{secs:02d}"
+
+
+def _call_transcribe(transcriber, source: Path, work_dir: Path, *, token=None, on_progress=None):
+    """Invoke transcriber.transcribe, passing on_progress only if supported."""
+    kwargs = {"token": token}
+    if on_progress is not None:
+        try:
+            params = inspect.signature(transcriber.transcribe).parameters
+            accepts_var_kw = any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+            )
+            if "on_progress" in params or accepts_var_kw:
+                kwargs["on_progress"] = on_progress
+        except (TypeError, ValueError):
+            pass
+    return transcriber.transcribe(str(source), str(work_dir), **kwargs)
+
+
 def render_clip_job(job: "storage.Job") -> None:
     """Render a single, user-selected clip (kind == 'render_clip').
 
@@ -42,9 +65,23 @@ def render_clip_job(job: "storage.Job") -> None:
     payload = settings.get("payload") or {}
     clip_id = settings.get("clip_id") or payload.get("clip_id") or ""
     parent_job_id = settings.get("job_id") or payload.get("job_id") or ""
-    token = cancel_mod.get_token(job.id)
+
+    def _get_active_token() -> Optional[cancel_mod.CancelToken]:
+        tok = cancel_mod.get_token(job.id)
+        if tok is not None and tok.cancelled():
+            return tok
+        if parent_job_id:
+            ptok = cancel_mod.get_token(parent_job_id)
+            if ptok is not None and ptok.cancelled():
+                return ptok
+        return tok or (cancel_mod.get_token(parent_job_id) if parent_job_id else None)
+
+    token = _get_active_token()
 
     def emit(stage: str, pct: float, msg: str = "") -> None:
+        cur_tok = _get_active_token()
+        if cur_tok and cur_tok.cancelled():
+            raise cancel_mod.JobCancelled(f"Render {job.id[:8]} dibatalkan")
         storage.update_job(job.id, stage=stage, progress=pct, message=msg)
         if parent_job_id:
             events.publish(parent_job_id, {"type": "render.stage", "stage": stage,
@@ -81,6 +118,13 @@ def render_clip_job(job: "storage.Job") -> None:
             transcript = transcriber.transcribe(str(source), str(work_dir), token=token)
             info = renderer.probe_video(source, token=token)
             template = _load_template(parent.template_path) or {}
+            from app import presets as presets_mod
+            # Apply the preset chosen at ingest (parent job settings); a render
+            # job may carry its own as fallback. Without this the selected style
+            # never reaches the renderer.
+            session_preset = ((parent.settings or {}).get("preset_id")
+                              or settings.get("preset_id"))
+            template = presets_mod.merge_into_template(template, session_preset)
 
             # Restore per-clip word edits saved via PATCH (used unless the render
             # payload carries a fresh subtitle.words_override, which merges later).
@@ -92,16 +136,12 @@ def render_clip_job(job: "storage.Job") -> None:
             style_overrides = (settings.get("style_overrides") or
                                payload.get("style_overrides") or {})
             if style_overrides:
-                preset_id = style_overrides.get("preset_id")
-                if preset_id:
-                    from app import presets as presets_mod
-                    preset_data = presets_mod.get_preset(preset_id)
-                    if preset_data:
-                        # Only override hook if the preset itself defines custom hook settings
-                        preset_hook = (presets_mod.PRESETS.get(preset_id) or {}).get("hook")
-                        if not preset_hook and "hook" in preset_data:
-                            del preset_data["hook"]
-                        template = presets_mod.deep_merge(template, preset_data)
+                # A preset in the render payload wins over the session preset:
+                # re-merge with the same helper (idempotent) before the granular
+                # hook/subtitle/video overrides below.
+                payload_preset = style_overrides.get("preset_id")
+                if payload_preset:
+                    template = presets_mod.merge_into_template(template, payload_preset)
 
                 # Apply hook overrides if present
                 if "hook_enabled" in style_overrides and not style_overrides["hook_enabled"]:
@@ -187,6 +227,18 @@ def render_clip_job(job: "storage.Job") -> None:
             events.publish(parent_job_id, {"type": "clip.rendered",
                                            "clip_id": clip.id,
                                            "download_url": f"/api/clips/{clip.id}/download"})
+    except cancel_mod.JobCancelled:
+        log.info("[render %s] CANCELED by user", job.id[:8])
+        if clip_id:
+            cur_clip = storage.get_clip(clip_id)
+            restored = "rendered" if (cur_clip and cur_clip.rendered) else "candidate"
+            storage.update_clip(clip_id, status=restored)
+        storage.update_job(job.id, status=storage.JOB_CANCELED, stage="canceled",
+                           message="Dibatalkan pengguna")
+        if parent_job_id:
+            events.publish(parent_job_id, {"type": "clip.canceled", "clip_id": clip_id,
+                                           "message": "Dibatalkan pengguna"})
+        raise
     except Exception as exc:  # noqa: BLE001
         log.exception("[render %s] FAILED: %s", job.id[:8], exc)
         if clip_id:
@@ -263,13 +315,30 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
 
         if transcript is None:
             if job.source_type == "url":
-                emit("download", 0.05, "Mengunduh sumber...")
-                downloaded = _download_source(job.source_url, work_dir)
-                perm_dest = config.UPLOAD_DIR / f"{job.id}_source{downloaded.suffix or '.mp4'}"
-                perm_dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(downloaded, perm_dest)
-                source = perm_dest
-                storage.update_job(job.id, source_path=str(perm_dest))
+                from app.ingest import urls as ingest_urls
+                if not job.source_name or job.source_name == job.source_url or job.source_name.startswith("http") or not (job.settings or {}).get("channel_name"):
+                    details = ingest_urls.fetch_video_details(job.source_url)
+                    resolved = details.get("title")
+                    author = details.get("author")
+                    updates = {}
+                    if resolved and (not job.source_name or job.source_name == job.source_url or job.source_name.startswith("http")):
+                        job.source_name = resolved
+                        updates["source_name"] = resolved
+                    if author and not (job.settings or {}).get("channel_name"):
+                        job.settings = dict(job.settings or {})
+                        job.settings["channel_name"] = author
+                        updates["settings"] = job.settings
+                    if updates:
+                        storage.update_job(job.id, **updates)
+
+                if source is None or not source.is_file():
+                    emit("download", 0.05, "Mengunduh sumber...")
+                    downloaded = _download_source(job.source_url, work_dir)
+                    perm_dest = config.UPLOAD_DIR / f"{job.id}_source{downloaded.suffix or '.mp4'}"
+                    perm_dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(downloaded, perm_dest)
+                    source = perm_dest
+                    storage.update_job(job.id, source_path=str(perm_dest))
 
             if source is None or not source.is_file():
                 raise PipelineError(f"File sumber tidak ditemukan: {source}")
@@ -277,9 +346,23 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
             emit("probe", 0.12, "Membaca metadata video...")
             info = renderer.probe_video(source, token=token)
 
-            emit("transcribe", 0.20, "Transkripsi audio (bisa lama)...")
+            emit("transcribe", 0.20, "Transkripsi audio Whisper...")
             transcriber = registry.get_transcriber()
-            transcript = transcriber.transcribe(str(source), str(work_dir), token=token)
+
+            def _on_transcribe_progress(done_s: float, total_s: float) -> None:
+                if total_s <= 0:
+                    return
+                frac = max(0.0, min(1.0, done_s / total_s))
+                pct = 0.20 + 0.34 * frac
+                emit(
+                    "transcribe",
+                    pct,
+                    f"Transkripsi audio ({_fmt_mmss(done_s)} / {_fmt_mmss(total_s)})...",
+                )
+
+            transcript = _call_transcribe(
+                transcriber, source, work_dir, token=token, on_progress=_on_transcribe_progress
+            )
             if job.source_type == "url":
                 _mark_ingest_mode(job, "download")
 
@@ -327,7 +410,11 @@ def process_job(job: storage.Job, progress: Optional[ProgressFn] = None) -> None
         # Render the top N clips.
         if source is None or not source.is_file():
             raise PipelineError("File sumber video tidak ditemukan untuk render")
-        template = _load_template(job.template_path)
+        from app import presets as presets_mod
+        template = presets_mod.merge_into_template(
+            _load_template(job.template_path) or {},
+            (job.settings or {}).get("preset_id"),
+        )
         to_render = clips[: config.MAX_CLIPS]
         total = max(1, len(to_render))
         for i, clip in enumerate(to_render):

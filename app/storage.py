@@ -9,6 +9,7 @@ the app touches, so swapping the backend later is a contained change.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from app import config
+
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 
 SCHEMA_VERSION = 1
 
@@ -285,7 +288,7 @@ def update_job(job_id: str, **fields: Any) -> None:
         return
     allowed = {
         "status", "stage", "progress", "error", "message",
-        "campaign_id", "template_path", "source_path", "settings",
+        "campaign_id", "template_path", "source_path", "source_name", "settings",
     }
     cols, vals = [], []
     for key, value in fields.items():
@@ -305,6 +308,34 @@ def update_job(job_id: str, **fields: Any) -> None:
     with _lock, _connect() as conn:
         conn.execute(f"UPDATE jobs SET {', '.join(cols)} WHERE id=?", vals)
         conn.commit()
+
+
+def retry_job(job_id: str, source_name: Optional[str] = None) -> bool:
+    """Reset a failed or canceled job back to queued so a worker will claim it."""
+    now = time.time()
+    with _lock, _connect() as conn:
+        if source_name:
+            conn.execute(
+                """UPDATE jobs SET
+                   status=?, stage=?, progress=0.0, error='',
+                   message='Menunggu giliran...', source_name=?,
+                   available_at=?, lease_owner=NULL,
+                   lease_expires_at=NULL, finished_at=NULL, attempt=0, updated_at=?
+                   WHERE id=?""",
+                (JOB_QUEUED, "queued", source_name, now, now, job_id),
+            )
+        else:
+            conn.execute(
+                """UPDATE jobs SET
+                   status=?, stage=?, progress=0.0, error='',
+                   message='Menunggu giliran...',
+                   available_at=?, lease_owner=NULL,
+                   lease_expires_at=NULL, finished_at=NULL, attempt=0, updated_at=?
+                   WHERE id=?""",
+                (JOB_QUEUED, "queued", now, now, job_id),
+            )
+        conn.commit()
+    return True
 
 
 def claim_next_job() -> Optional[Job]:
@@ -340,28 +371,55 @@ def delete_job(job_id: str) -> bool:
 
 
 def _purge_clip_caches(clip_id: str) -> int:
-    """Remove the disk caches keyed by clip id (preview + video thumb + face track)."""
+    """Remove all disk caches keyed by clip id (preview + video thumb + face track + segments + transcripts)."""
+    if not isinstance(clip_id, str) or not _SAFE_ID_RE.match(clip_id):
+        return 0
     removed = 0
-    paths = [config.DATA_DIR / "facetracks" / f"{clip_id}.json",
-             config.DATA_DIR / "thumbs" / f"{clip_id}.jpg",
-             config.DATA_DIR / "segments" / f"{clip_id}.mp4",
-             config.DATA_DIR / "segments" / f"{clip_id}.json"]
-    try:
-        paths += list((config.DATA_DIR / "previews").glob(f"{clip_id}*.mp4"))
-    except OSError:
-        pass
-    for p in paths:
+    folders = ["facetracks", "thumbs", "segments", "previews"]
+    for folder in folders:
+        d = config.DATA_DIR / folder
+        if d.is_dir():
+            try:
+                for p in d.glob(f"{clip_id}*"):
+                    if p.is_file():
+                        p.unlink(missing_ok=True)
+                        removed += 1
+            except OSError:
+                pass
+
+    if config.TRANSCRIPT_CACHE_DIR.is_dir():
         try:
-            if p.is_file():
-                p.unlink(missing_ok=True)
-                removed += 1
+            for p in config.TRANSCRIPT_CACHE_DIR.glob(f"*{clip_id}*"):
+                if p.is_file():
+                    p.unlink(missing_ok=True)
+                    removed += 1
         except OSError:
             pass
     return removed
 
 
+def invalidate_clip_preview_caches(clip_id: str) -> int:
+    """Remove derived preview/thumb/facetrack caches when clip timing/segments change (keeps segments & transcripts)."""
+    if not isinstance(clip_id, str) or not _SAFE_ID_RE.match(clip_id):
+        return 0
+    removed = 0
+    for folder in ("facetracks", "thumbs", "previews"):
+        d = config.DATA_DIR / folder
+        if d.is_dir():
+            try:
+                for p in d.glob(f"{clip_id}*"):
+                    if p.is_file():
+                        p.unlink(missing_ok=True)
+                        removed += 1
+            except OSError:
+                pass
+    return removed
+
+
 def delete_job_and_assets(job_id: str) -> dict[str, Any]:
     """Permanently delete a job, all its rendered MP4 clips, source video, temp dirs, and DB records."""
+    if not isinstance(job_id, str) or not _SAFE_ID_RE.match(job_id):
+        return {"ok": False, "deleted_files": 0, "freed_mb": 0.0}
     import shutil
     from app import config
 
@@ -425,10 +483,75 @@ def delete_job_and_assets(job_id: str) -> dict[str, Any]:
     except OSError:
         pass
 
+    # 2c. Delete cached transcript files matching job_id or source video stem
+    if config.TRANSCRIPT_CACHE_DIR.is_dir():
+        try:
+            for p in config.TRANSCRIPT_CACHE_DIR.glob(f"*{job_id}*"):
+                if p.is_file():
+                    try:
+                        freed_bytes += p.stat().st_size
+                        p.unlink(missing_ok=True)
+                        deleted_files += 1
+                    except OSError:
+                        pass
+            if job and job.source_path:
+                stem = Path(job.source_path).stem
+                if stem and stem != job_id:
+                    for p in config.TRANSCRIPT_CACHE_DIR.glob(f"*{stem}*"):
+                        if p.is_file():
+                            try:
+                                freed_bytes += p.stat().st_size
+                                p.unlink(missing_ok=True)
+                                deleted_files += 1
+                            except OSError:
+                                pass
+        except OSError:
+            pass
+
+    # 2d. Clean any stray cache files in facetracks, thumbs, previews, segments with job_id
+    for folder in ["facetracks", "thumbs", "segments", "previews", "posters"]:
+        d = config.DATA_DIR / folder
+        if d.is_dir():
+            try:
+                for p in d.glob(f"*{job_id}*"):
+                    if p.is_file():
+                        try:
+                            freed_bytes += p.stat().st_size
+                            p.unlink(missing_ok=True)
+                            deleted_files += 1
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+
+    # 2e. Clean exported temporary ZIP files in system temp dir
+    try:
+        import tempfile
+        tmp_dir = Path(tempfile.gettempdir())
+        if tmp_dir.is_dir():
+            for p in tmp_dir.glob(f"export_{job_id}_*.zip"):
+                if p.is_file():
+                    try:
+                        freed_bytes += p.stat().st_size
+                        p.unlink(missing_ok=True)
+                        deleted_files += 1
+                    except OSError:
+                        pass
+    except Exception:
+        pass
+
     # 3. Clean temporary work directories
     if config.WORK_DIR.is_dir():
         shutil.rmtree(config.WORK_DIR / job_id, ignore_errors=True)
         shutil.rmtree(config.WORK_DIR / f"recover_{job_id}", ignore_errors=True)
+        try:
+            for p in config.WORK_DIR.glob(f"*{job_id}*"):
+                if p.is_dir():
+                    shutil.rmtree(p, ignore_errors=True)
+                elif p.is_file():
+                    p.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     # 4. Clean database records (job + clips + events + stages + child clip render jobs)
     with _lock, _connect() as conn:
@@ -517,13 +640,15 @@ def delete_clips_batch(clip_ids: list[str]) -> dict:
     }
 
 
-def purge_dead_sessions() -> int:
+def purge_dead_sessions(user_id: Optional[int] = None) -> int:
     """Permanently delete jobs with status 'failed' or 'canceled' along with their files."""
+    sql = "SELECT id FROM jobs WHERE status IN (?, ?)"
+    params: list[Any] = [JOB_CANCELED, JOB_FAILED]
+    if user_id is not None:
+        sql += " AND (user_id = ? OR user_id IS NULL)"
+        params.append(user_id)
     with _connect() as conn:
-        rows = conn.execute(
-            "SELECT id FROM jobs WHERE status IN (?, ?)",
-            (JOB_CANCELED, JOB_FAILED),
-        ).fetchall()
+        rows = conn.execute(sql, params).fetchall()
     count = 0
     for r in rows:
         try:
@@ -566,8 +691,11 @@ def list_sessions_with_stats(limit: int = 100, user_id: Optional[int] = None) ->
                 "status": normalize_status(r["status"]),
                 "stage": r["stage"],
                 "progress": r["progress"],
+                "message": r["message"],
+                "error": r["error"],
                 "source_type": r["source_type"],
                 "source_name": r["source_name"] or r["source_url"] or "(file)",
+                "channel_name": (_parse_json(r["settings_json"], {}) or {}).get("channel_name", ""),
                 "source_url": r["source_url"],
                 "source_path": r["source_path"],
                 "total_clips": int(r["total_clips"] or 0),
@@ -810,3 +938,61 @@ def delete_brand_kit(kit_id: str) -> bool:
             return False
         _atomic_write_json(_brand_kits_path(), {"kits": remaining})
         return True
+
+
+def _channel_bookmarks_path() -> Path:
+    return config.DATA_DIR / "channel_bookmarks.json"
+
+
+def _read_channel_bookmarks() -> list[dict[str, Any]]:
+    path = _channel_bookmarks_path()
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    channels = data.get("channels") if isinstance(data, dict) else None
+    return channels if isinstance(channels, list) else []
+
+
+def list_channel_bookmarks() -> list[dict[str, Any]]:
+    """All bookmarked YouTube channels, newest updated first."""
+    return sorted(_read_channel_bookmarks(), key=lambda c: c.get("updated_at", ""), reverse=True)
+
+
+def get_channel_bookmark(channel_id: str) -> Optional[dict[str, Any]]:
+    return next((c for c in _read_channel_bookmarks() if c.get("id") == channel_id), None)
+
+
+def save_channel_bookmark(channel_data: dict[str, Any]) -> dict[str, Any]:
+    """Upsert a channel bookmark."""
+    cid = channel_data.get("id")
+    if not cid:
+        raise ValueError("channel id tidak boleh kosong")
+    now = datetime.now(timezone.utc).isoformat()
+    with _lock:
+        channels = _read_channel_bookmarks()
+        existing = next((c for c in channels if c.get("id") == cid), None)
+        if existing is not None:
+            existing.update(channel_data)
+            existing["updated_at"] = now
+            res = existing
+        else:
+            channel_data["created_at"] = channel_data.get("created_at") or now
+            channel_data["updated_at"] = now
+            channels.append(channel_data)
+            res = channel_data
+        _atomic_write_json(_channel_bookmarks_path(), {"channels": channels})
+    return res
+
+
+def delete_channel_bookmark(channel_id: str) -> bool:
+    with _lock:
+        channels = _read_channel_bookmarks()
+        remaining = [c for c in channels if c.get("id") != channel_id]
+        if len(remaining) == len(channels):
+            return False
+        _atomic_write_json(_channel_bookmarks_path(), {"channels": remaining})
+        return True
+

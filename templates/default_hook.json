@@ -22,7 +22,8 @@
     "max_line_chars": 20,
     "max_lines": 3,
     "letter_spacing": 0,
-    "rotate": 0
+    "rotate": 0,
+    "animation": "pop"
   },
   "subtitle": {
     "mode": "karaoke",
@@ -53,6 +54,10 @@
     "overlay_enabled": true,
     "width": 1080,
     "dynamic_zoom": true,
+    "motion_preset": "punch_in",
+    "motion_intensity": 1.0,
+    "progress_bar": "top",
+    "progress_bar_color": "#FFE600",
     "face_tracking": true
   }
 }

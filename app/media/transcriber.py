@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from app import config
 from app.errors import TranscriptionError
@@ -83,7 +84,6 @@ def _local_model_dir(model_name: str) -> Optional[Path]:
     repo = _WHISPER_REPOS.get(model_name)
     if not repo:
         return None
-    import os
     hf_home = os.environ.get("HF_HOME")
     root = (Path(hf_home) / "hub") if hf_home else (Path.home() / ".cache" / "huggingface" / "hub")
     repo_dir = root / ("models--" + repo.replace("/", "--"))
@@ -100,6 +100,15 @@ def _local_model_dir(model_name: str) -> Optional[Path]:
     return None
 
 
+def _resolve_cpu_threads() -> int:
+    """Resolve Whisper CPU thread count (explicit config or half of logical cores, 2..8)."""
+    configured = int(getattr(config, "WHISPER_CPU_THREADS", 0) or 0)
+    if configured > 0:
+        return max(1, configured)
+    cores = os.cpu_count() or 4
+    return max(2, min(8, cores // 2))
+
+
 def _get_model():
     global _model
     if _model is not None:
@@ -114,20 +123,20 @@ def _get_model():
     # Prefer a local copy to avoid a network round-trip on load.
     local_dir = _local_model_dir(config.WHISPER_MODEL)
     source = str(local_dir) if local_dir else config.WHISPER_MODEL
-    log.info("Loading whisper model=%s (source=%s) device=%s compute=%s",
+    cpu_threads = _resolve_cpu_threads()
+    log.info("Loading whisper model=%s (source=%s) device=%s compute=%s threads=%d",
              config.WHISPER_MODEL, "local" if local_dir else "remote",
-             config.WHISPER_DEVICE, config.WHISPER_COMPUTE_TYPE)
+             config.WHISPER_DEVICE, config.WHISPER_COMPUTE_TYPE, cpu_threads)
 
     # If we have a local copy, tell huggingface_hub not to hit the network.
     if local_dir:
-        import os
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
     _model = WhisperModel(
         source,
         device=config.WHISPER_DEVICE,
         compute_type=config.WHISPER_COMPUTE_TYPE,
-        cpu_threads=max(1, config.FFMPEG_THREADS),
+        cpu_threads=cpu_threads,
         num_workers=1,
     )
     return _model
@@ -200,7 +209,14 @@ def _transcript_from_json(data: dict, model: str) -> Optional[Transcript]:
 
 # ---- Main ----------------------------------------------------------------
 
-def transcribe(video_path: Path, work_dir: Path, *, use_cache: bool = True, token=None) -> Transcript:
+def transcribe(
+    video_path: Path,
+    work_dir: Path,
+    *,
+    use_cache: bool = True,
+    token=None,
+    on_progress: Optional[Callable[[float, float], None]] = None,
+) -> Transcript:
     config.TRANSCRIPT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     if token is not None:
         token.check()
@@ -236,11 +252,22 @@ def transcribe(video_path: Path, work_dir: Path, *, use_cache: bool = True, toke
     )
 
     detected_lang = info.language or language or "unknown"
+    total_dur = float(getattr(info, "duration", 0.0) or 0.0)
+    last_prog_t = 0.0
+    last_prog_frac = -1.0
     kept: list[Segment] = []
     dropped = 0
     for seg in segments_iter:
         if token is not None:
             token.check()  # cooperative cancel while streaming segments
+        if on_progress is not None and total_dur > 0:
+            done_s = max(0.0, min(float(seg.end), total_dur))
+            frac = done_s / total_dur
+            now = time.monotonic()
+            if (now - last_prog_t) >= 2.0 or (frac - last_prog_frac) >= 0.02:
+                on_progress(done_s, total_dur)
+                last_prog_t = now
+                last_prog_frac = frac
         no_speech = float(getattr(seg, "no_speech_prob", 0.0) or 0.0)
         avg_logprob = float(getattr(seg, "avg_logprob", 0.0) or 0.0)
         if avg_logprob < -2.0 and no_speech > 0.90:
@@ -256,9 +283,12 @@ def transcribe(video_path: Path, work_dir: Path, *, use_cache: bool = True, toke
         log.warning("Confidence filter dropped all segments; keeping unfiltered")
         kept = _unfiltered_segments(wav, model, language, prompt)
 
+    if on_progress is not None and total_dur > 0 and last_prog_frac < 1.0:
+        on_progress(total_dur, total_dur)
+
     result = Transcript(
         language=detected_lang,
-        duration=float(getattr(info, "duration", 0.0) or 0.0),
+        duration=total_dur,
         segments=kept,
     )
     log.info("Transcribed %s: %d segments (%d filtered) in %.1fs (lang=%s)",

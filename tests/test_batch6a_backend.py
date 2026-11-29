@@ -147,7 +147,7 @@ def test_fast_scan_builds_catalog_without_video(tmp_path, monkeypatch):
 
     job = storage.create_job(
         source_type="url", source_url="https://youtu.be/dQw4w9WgXcQ",
-        settings={"auto_render": False},
+        settings={"auto_render": False, "fast_scan": True},
     )
     pipeline.process_job(job)
 

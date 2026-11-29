@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -50,6 +51,47 @@ def classify(url: str) -> str:
     if is_gdrive_url(url):
         return "gdrive"
     return "other"
+
+
+_OEMBED_CACHE: dict[str, tuple[float, dict[str, Optional[str]]]] = {}
+_OEMBED_CACHE_TTL_S = 5.0
+
+
+def fetch_video_details(url: str, timeout: float = 3.0) -> dict[str, Optional[str]]:
+    """Resolve human-readable title and channel/author name for a URL. Returns dict with 'title' and 'author'."""
+    raw = (url or "").strip()
+    if not raw or not is_youtube_url(raw):
+        return {"title": None, "author": None}
+    now = time.monotonic()
+    cached = _OEMBED_CACHE.get(raw)
+    if cached is not None and (now - cached[0]) < _OEMBED_CACHE_TTL_S:
+        return dict(cached[1])
+    try:
+        import json
+        import urllib.request
+        oembed_url = f"https://www.youtube.com/oembed?url={raw}&format=json"
+        req = urllib.request.Request(
+            oembed_url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            title = data.get("title")
+            title_clean = title.strip() if title and isinstance(title, str) and title.strip() else None
+            author = data.get("author_name")
+            author_clean = author.strip() if author and isinstance(author, str) and author.strip() else None
+            res = {"title": title_clean, "author": author_clean}
+            if title_clean or author_clean:
+                _OEMBED_CACHE[raw] = (time.monotonic(), dict(res))
+            return res
+    except Exception as exc:
+        log.debug("Failed resolving YouTube details via oEmbed: %s", exc)
+    return {"title": None, "author": None}
+
+
+def fetch_video_title(url: str, timeout: float = 3.0) -> Optional[str]:
+    """Resolve human-readable title for a URL (e.g. YouTube oEmbed). Returns None on failure."""
+    return fetch_video_details(url, timeout=timeout).get("title")
 
 
 def _cookie_file() -> Optional[Path]:

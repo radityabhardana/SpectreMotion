@@ -5,37 +5,291 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#070709" />
   <title>SpectreMotion — AI Shorts Generator &amp; Workspace</title>
-  <link rel="stylesheet" href="/static/style.css?v=studio32" />
+  <link rel="stylesheet" href="/static/style.css?v=studio61" />
   <link rel="icon" href="data:," />
   <script>document.documentElement.classList.add('js');</script>
   <style>
     /* Cockpit Specific Layout */
-    .cockpit-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-subtle); margin-bottom: var(--sp-4); }
-    .cockpit-title { font-size: var(--fs-h1); font-weight: 700; color: var(--text); margin: 0; line-height: 1.2; }
-    .cockpit-indicator { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--pill); font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-2); }
-    .cockpit-indicator .live-dot { background: var(--ok); }
+    .cockpit-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border-subtle); margin-bottom: var(--sp-3); }
+    .cockpit-head-brand { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+    .cockpit-head-brand .brand { text-decoration: none; }
+    .cockpit-head-brand .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+    .cockpit-head-brand .brand-mark { width: 30px; height: 30px; }
+    .cockpit-head-brand .brand-mark svg { width: 14px; height: 14px; }
+    .cockpit-head-actions { display: flex; align-items: center; gap: var(--sp-3); flex-shrink: 0; }
 
-    /* Smart Ingest Bar */
-    .ingest-card { padding: var(--sp-4); margin-bottom: var(--sp-4); }
-    .ingest-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-    .mode-toggle { display: inline-flex; background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--pill); padding: 2px; gap: 2px; flex-shrink: 0; }
-    .mode-btn { background: transparent; border: none; color: var(--text-3); font-family: var(--font-mono); font-size: var(--fs-mono-sm); font-weight: 600; padding: 6px 12px; border-radius: var(--pill); cursor: pointer; transition: all var(--motion-micro); }
-    .mode-btn:hover { color: var(--text); }
-    .mode-btn.active { background: var(--bg-overlay); color: var(--text); }
-    .ingest-box { flex: 1 1 300px; min-width: 0; }
-    .ingest-card.dragover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border); }
-    .browse-trigger { background: var(--bg-overlay); border: 1px solid var(--border-subtle); color: var(--text-2); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 11px; font-family: var(--font-mono); cursor: pointer; white-space: nowrap; }
-    .browse-trigger:hover { background: var(--bg-active); color: var(--text); }
-    .file-chip { flex: 1; display: flex; align-items: baseline; gap: var(--sp-2); overflow: hidden; font-size: var(--fs-body-sm); }
-    .file-chip strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-    .file-chip span { font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-3); }
-    .file-clear-btn { background: transparent; border: none; color: var(--text-3); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
-    .file-clear-btn:hover { color: var(--danger); }
-    .cockpit-select { background: var(--bg-surface); border: 1px solid var(--border-medium); color: var(--text); border-radius: var(--radius-sm); padding: 8px 12px; font-family: inherit; font-size: 13px; height: 42px; outline: none; cursor: pointer; }
-    .cockpit-select:focus { border-color: var(--accent); }
-    .cockpit-advanced { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border-subtle); }
-    .cockpit-advanced summary { font-family: var(--font-mono); font-size: var(--fs-mono-sm); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; user-select: none; }
-    .cockpit-advanced summary:hover { color: var(--text-2); }
+    /* Single-line sleek health pill in header */
+    .cockpit-head .sys-health {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+    }
+    .cockpit-head .sys-chip-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .cockpit-head .sys-chip-sep {
+      color: var(--border-medium);
+      font-size: 10px;
+      user-select: none;
+    }
+    .cockpit-head .sys-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-2);
+      white-space: nowrap;
+    }
+    .cockpit-head .sys-chip .sys-label {
+      color: var(--text-3);
+      font-weight: 500;
+    }
+    .cockpit-head .sys-chip .sys-val {
+      color: var(--text);
+      font-weight: 600;
+      max-width: 140px;
+    }
+
+    /* Smart Ingest Card - Unified Darkroom Cockpit Bar */
+    .ingest-card { padding: var(--sp-4) var(--sp-5); margin-bottom: 0; }
+    .ingest-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-subtle); }
+    .ingest-card-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+    .ingest-title { font-size: 15px; font-weight: 700; color: var(--text); margin: 0; letter-spacing: -0.01em; }
+
+    .ingest-supported-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-3);
+    }
+    .ingest-badge-item { color: var(--text-2); }
+    .ingest-badge-sep { color: var(--border-medium); }
+
+    /* Unified Omni-Input Bar */
+    .omni-bar-container {
+      width: 100%;
+      margin-bottom: var(--sp-3);
+    }
+    .omni-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-medium);
+      border-radius: var(--radius-md);
+      padding: 5px 6px 5px 14px;
+      transition: border-color var(--motion-micro), box-shadow var(--motion-micro), background-color var(--motion-micro);
+      position: relative;
+      min-height: 52px;
+    }
+    .omni-bar:hover {
+      border-color: var(--border-strong);
+    }
+    .omni-bar:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-border), 0 4px 20px rgba(0, 0, 0, 0.5);
+      background: var(--bg-elevated);
+    }
+    .omni-bar.dragover,
+    .ingest-card.dragover .omni-bar {
+      border-color: var(--accent);
+      background: rgba(255, 255, 255, 0.04);
+      box-shadow: 0 0 0 2px var(--accent-border);
+    }
+    .omni-lead-icon {
+      display: flex;
+      align-items: center;
+      color: var(--text-3);
+      flex-shrink: 0;
+      transition: color var(--motion-micro);
+    }
+    .omni-bar:focus-within .omni-lead-icon {
+      color: var(--text);
+    }
+    .omni-slot {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+    }
+    .omni-input-field {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      padding: 8px 0;
+    }
+    .omni-input-field::placeholder {
+      color: var(--text-3);
+      font-size: 13.5px;
+    }
+    .omni-file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      max-width: 100%;
+      min-width: 0;
+    }
+    .omni-file-chip .chip-file-icon {
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .omni-file-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 320px;
+    }
+    .omni-file-size {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-3);
+      flex-shrink: 0;
+    }
+    .omni-file-change-btn {
+      background: transparent;
+      border: 1px solid var(--border-medium);
+      color: var(--text-2);
+      border-radius: var(--radius-xs);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      cursor: pointer;
+      transition: all var(--motion-micro);
+      flex-shrink: 0;
+    }
+    .omni-file-change-btn:hover {
+      background: var(--bg-active);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .omni-file-clear-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-3);
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: color var(--motion-micro);
+    }
+    .omni-file-clear-btn:hover {
+      color: var(--danger);
+    }
+
+    .omni-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .omni-btn-attach {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-overlay);
+      border: 1px solid var(--border-medium);
+      color: var(--text-2);
+      border-radius: var(--radius-sm);
+      padding: 8px 13px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--motion-micro);
+      white-space: nowrap;
+      height: 38px;
+    }
+    .omni-btn-attach:hover {
+      background: var(--bg-active);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .omni-btn-submit {
+      height: 38px;
+      padding: 0 18px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      position: relative;
+    }
+    .omni-btn-submit .submit-spark-icon {
+      flex-shrink: 0;
+      color: var(--accent-ink);
+      transition: transform var(--motion-micro);
+    }
+    .omni-btn-submit:hover .submit-spark-icon {
+      transform: scale(1.18) rotate(6deg);
+    }
+    .omni-btn-submit .submit-arrow {
+      flex-shrink: 0;
+      transition: transform var(--motion-micro);
+    }
+    .omni-btn-submit:hover .submit-arrow {
+      transform: translateX(2px);
+    }
+    .omni-btn-submit.is-loading {
+      opacity: 0.82;
+      pointer-events: none;
+    }
+    .omni-btn-submit .spinner-sm {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(0, 0, 0, 0.25);
+      border-top-color: var(--accent-ink);
+      border-radius: 50%;
+      animation: omniSpin 0.6s linear infinite;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    @keyframes omniSpin {
+      to { transform: rotate(360deg); }
+    }
+    .omni-bar.is-invalid {
+      border-color: var(--danger) !important;
+      box-shadow: 0 0 0 3px rgba(232, 139, 147, 0.25) !important;
+      animation: omniShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+    @keyframes omniShake {
+      10%, 90% { transform: translate3d(-2px, 0, 0); }
+      20%, 80% { transform: translate3d(3px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+      40%, 60% { transform: translate3d(4px, 0, 0); }
+    }
+
+    .preset-selected-name {
+      color: var(--accent);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      max-width: 100px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
+      vertical-align: middle;
+    }
     .advanced-body { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; padding-top: var(--sp-2); }
 
     /* Active Queue Strip */
@@ -55,191 +309,267 @@
     .step-cta { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; }
     .check-step:hover .step-cta { color: var(--accent); }
 
-    .library-card { padding: var(--sp-4); margin-top: var(--sp-5); }
+    /* Library Card and Integrated Toolbar */
+    .library-card { padding: var(--sp-4) var(--sp-5); margin-top: 0; }
+    .cockpit-controls {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+      margin-top: var(--sp-4);
+      margin-bottom: var(--sp-4);
+    }
+    .search-box-wrap { position: relative; flex: 1 1 240px; max-width: 360px; }
+    .search-box-wrap .session-search { width: 100%; }
+
+    .bulk-toolbar {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px;
+      margin: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      border: 1px solid transparent;
+      transition: all 0.2s var(--ease);
+    }
+    .bulk-toolbar.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-accent);
+      padding: 4px 12px;
+      box-shadow: var(--elevation-low);
+    }
+    .filter-chips { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+
+    @media (max-width: 860px) {
+      .omni-bar { flex-wrap: wrap; padding: 10px; gap: 8px; }
+      .omni-slot { width: 100%; order: 1; }
+      .omni-lead-icon { display: none; }
+      .omni-actions { width: 100%; order: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .filter-chips { margin-left: 0; width: 100%; overflow-x: auto; }
+    }
+
+    @media (max-width: 640px) {
+      .cockpit-head { flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
+      .cockpit-head-actions { width: 100%; justify-content: flex-start; flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+      .cockpit-head .sys-health { width: 100%; border-radius: var(--radius-md); padding: 6px 10px; }
+      .cockpit-head .sys-chip-row { flex-wrap: wrap; gap: 6px 12px; }
+      .cockpit-head .sys-chip-sep { display: none; }
+      .cockpit-head .sys-chip .sys-val { max-width: 100px; }
+      .ingest-card-head { flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+      .preset-popover-container { flex: 1 1 auto; min-width: 0; }
+      .preset-pill-trigger { width: 100%; justify-content: space-between; }
+      .preset-selected-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+      .omni-btn-submit { flex: 0 0 auto; padding: 0 14px; }
+      .cockpit-controls { flex-direction: column; align-items: stretch; }
+      .search-box-wrap { max-width: 100%; }
+      .bulk-toolbar { width: 100%; justify-content: space-between; }
+      .filter-chips { width: 100%; margin-left: 0; overflow-x: auto; }
+    }
 
     @media (pointer: coarse) {
-      .mode-btn, .cockpit-select, .browse-trigger, .check-step, .btn-sm { min-height: 40px; }
+      .cockpit-select, .omni-btn-attach, .check-step, .btn-sm { min-height: 40px; }
     }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   </style>
 </head>
 <body>
   <a href="#main" class="skip-link">Lompat ke konten</a>
-  <input type="checkbox" id="sidebar-toggle" class="sidebar-toggle-input" aria-label="Buka atau tutup menu navigasi" />
-  <label for="sidebar-toggle" class="sidebar-toggle-btn" aria-label="Buka menu navigasi">
-    <span class="ico-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>
-    <span class="ico-close" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></span>
-  </label>
-
-  <aside class="sidebar" aria-label="Navigasi samping">
-    <a href="/studio" class="brand">
-      <span class="brand-mark">
-        <svg viewBox="0 0 24 24"><path d="M4 4.5l10 7.5-10 7.5V4.5zm8 0l10 7.5-10 7.5V4.5z"/></svg>
-      </span>
-      <h1>SpectreMotion</h1>
-    </a>
-    <nav class="nav-links" aria-label="Navigasi utama">
-      <a href="/studio" class="nav-link active">
-        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
-        <span>Workspace</span>
-      </a>
-      <div id="sys-health" class="sys-health" role="status" aria-live="polite"></div>
-      {% if not personal_mode() %}
-      <span class="nav-divider" aria-hidden="true"></span>
-      {% if user and user.username %}
-        <span class="user-chip" title="Akun: {{ user.username }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
-          <span>{{ user.username }}</span>
-          {% if user.is_admin %}<span class="admin-badge">Admin</span>{% endif %}
-        </span>
-        <a href="/logout" class="nav-link nav-logout" title="Keluar dari akun">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          <span>Keluar</span>
-        </a>
-      {% else %}
-        <a href="/login" class="nav-link nav-login">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
-          <span>Masuk / Daftar</span>
-        </a>
-      {% endif %}
-      {% endif %}
-    </nav>
-  </aside>
-  <label for="sidebar-toggle" class="sidebar-overlay" aria-hidden="true"></label>
-
   <main id="main" tabindex="-1">
     <!-- Operational Cockpit Header -->
     <header class="cockpit-head">
-      <div>
-        <span class="eyebrow">Workspace Cockpit</span>
-        <h1 class="cockpit-title">Workspace</h1>
+      <div class="cockpit-head-brand">
+        <a href="/studio" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 4.5l10 7.5-10 7.5V4.5zm8 0l10 7.5-10 7.5V4.5z"/></svg>
+          </span>
+          <h1>SpectreMotion</h1>
+        </a>
       </div>
-      <div class="cockpit-indicator">
-        <span class="live-dot" aria-hidden="true"></span>
-        <span>Cockpit Aktif</span>
+      <div class="cockpit-head-actions">
+        <div id="sys-health" class="sys-health" role="status" aria-live="polite"></div>
+        {% if not personal_mode() %}
+        {% if user and user.username %}
+          <span class="user-chip" title="Akun: {{ user.username }}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+            <span>{{ user.username }}</span>
+            {% if user.is_admin %}<span class="admin-badge">Admin</span>{% endif %}
+          </span>
+          <a href="/logout" class="nav-link nav-logout" title="Keluar dari akun">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Keluar</span>
+          </a>
+        {% else %}
+          <a href="/login" class="nav-link nav-login">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+            <span>Masuk / Daftar</span>
+          </a>
+        {% endif %}
+        {% endif %}
       </div>
     </header>
 
-    <!-- Smart Ingest Bar -->
-    <section class="card ingest-card" id="cockpit-ingest-panel" aria-label="Panel input video">
+    <div class="cockpit-workspace-layout">
+      <div class="cockpit-workspace-main">
+        <!-- Smart Ingest Card (Unified Omni-Bar) -->
+        <section class="card ingest-card" id="cockpit-ingest-panel" aria-label="Panel input video">
       <form id="job-form" enctype="multipart/form-data">
         <input type="hidden" name="source_type" id="source_type" value="url" />
 
-        <div class="ingest-row">
-          <!-- URL / File Toggle -->
-          <div class="mode-toggle" role="group" aria-label="Mode Input">
-            <button type="button" class="mode-btn active" id="mode-url" onclick="setIngestMode('url')" aria-pressed="true">URL</button>
-            <button type="button" class="mode-btn" id="mode-file" onclick="setIngestMode('file')" aria-pressed="false">File</button>
+        <div class="ingest-card-head">
+          <div class="ingest-card-title-wrap">
+            <span class="eyebrow">Ingest Video</span>
+            <h2 class="ingest-title">Buat Proyek Baru</h2>
           </div>
+          <div class="ingest-supported-badges" aria-hidden="true">
+            <span class="ingest-badge-item">YouTube</span>
+            <span class="ingest-badge-sep">&bull;</span>
+            <span class="ingest-badge-item">Google Drive</span>
+            <span class="ingest-badge-sep">&bull;</span>
+            <span class="ingest-badge-item">MP4 / MOV / WebM</span>
+          </div>
+        </div>
 
-          <!-- URL Input Box -->
-          <div class="input-bar-group ingest-box" id="url-box">
-            <label for="url-input" class="sr-only">URL YouTube atau Google Drive</label>
+        <!-- Unified Omni-Input Bar (URL & File in ONE Bar) -->
+        <div class="omni-bar-container">
+          <div class="omni-bar" id="omni-bar">
+            <!-- Leading Media Icon -->
+            <div class="omni-lead-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16">
+                <rect x="2" y="4" width="20" height="16" rx="3"/>
+                <path d="M10 9l5 3-5 3V9z"/>
+              </svg>
+            </div>
+
+            <!-- Input Slot: Either URL Field or File Chip -->
+            <div class="omni-slot" id="omni-slot">
+              <label for="url-input" class="visually-hidden">Tautan video YouTube atau Google Drive</label>
+              <input
+                type="text"
+                id="url-input"
+                name="url"
+                class="omni-input-field"
+                placeholder="Tempel link YouTube / Google Drive, atau pilih file video..."
+                oninput="onUrlInput(this)"
+                onpaste="onUrlPaste(event)"
+                autocomplete="off"
+                spellcheck="false"
+              />
+
+              <!-- File Chip (tampil di dalam bar saat file dipilih) -->
+              <div class="omni-file-chip" id="omni-file-chip" style="display: none;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15" class="chip-file-icon" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <strong class="omni-file-name" id="file-display-name">Belum ada file dipilih</strong>
+                <span class="omni-file-size mono" id="file-display-size"></span>
+                <button type="button" class="omni-file-change-btn" onclick="document.getElementById('file-input').click()" title="Ganti file yang dipilih">Ganti</button>
+                <button type="button" class="omni-file-clear-btn" onclick="clearSelectedFile()" title="Hapus file dan gunakan tautan URL" aria-label="Batal pilih file">&times;</button>
+              </div>
+            </div>
+
+            <!-- Actions inside the Bar: Attach File, Preset Popover, & Submit Button -->
+            <div class="omni-actions">
+              <!-- Attach/Browse Trigger Button -->
+              <button
+                type="button"
+                class="omni-btn-attach"
+                id="btn-browse"
+                onclick="document.getElementById('file-input').click()"
+                title="Pilih file video dari komputer (MP4, MOV, MKV, WebM)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="14" height="14" aria-hidden="true">
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                </svg>
+                <span class="attach-label">Pilih file</span>
+              </button>
+
+              <!-- Preset Pill Popover Trigger & Dropdown -->
+              <div class="preset-popover-container" id="preset-popover-container">
+                <!-- Hidden Input for Form Submission -->
+                <input type="hidden" name="preset_id" id="preset_id" value="default" />
+
+                <button
+                  type="button"
+                  class="preset-pill-trigger"
+                  id="preset-pill-trigger"
+                  onclick="togglePresetPopover(event)"
+                  aria-expanded="false"
+                  aria-haspopup="dialog"
+                  title="Pilih format gaya visual hook & subtitle klip"
+                >
+                  <span class="preset-pill-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
+                      <rect x="3" y="3" width="18" height="18" rx="2"/>
+                      <path d="M3 9h18"/>
+                      <path d="M9 21V9"/>
+                    </svg>
+                  </span>
+                  <span class="preset-pill-label">Gaya:</span>
+                  <strong id="preset-selected-name" class="preset-selected-name">Bawaan</strong>
+                  <svg class="preset-pill-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+
+                <!-- Popover Panel with Visual Preset Cards -->
+                <div class="preset-popover-panel" id="preset-popover-panel" style="display: none;" role="dialog" aria-label="Pilih Gaya Visual Klip">
+                  <div class="preset-popover-head">
+                    <div class="preset-popover-title-row">
+                      <span class="preset-popover-title">Pilih Gaya Visual Klip</span>
+                      <button type="button" class="preset-popover-close" onclick="closePresetPopover()" aria-label="Tutup pilihan gaya">&times;</button>
+                    </div>
+                    <p class="preset-popover-desc">Gaya hook, subtitle karaoke &amp; framing 9:16 diterapkan otomatis. Bisa disesuaikan lagi per klip di editor.</p>
+                  </div>
+                  <div class="preset-gallery" id="preset-gallery" role="radiogroup" aria-label="Daftar gaya visual"></div>
+                </div>
+              </div>
+
+              <!-- Primary Submit Button -->
+              <button type="submit" class="btn btn-primary omni-btn-submit" id="btn-submit">
+                <svg class="submit-spark-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z"/>
+                </svg>
+                <span>Buat klip</span>
+                <svg class="submit-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </button>
+            </div>
+
+            <!-- Hidden Native File Input -->
             <input
-              type="url"
-              id="url-input"
-              name="url"
-              class="input-bar-field"
-              placeholder="Tempel URL YouTube / Google Drive, atau seret file..."
-              oninput="onUrlInput(this)"
-              onpaste="onUrlPaste(event)"
-              autocomplete="off"
-              required
+              type="file"
+              id="file-input"
+              name="file"
+              accept="video/mp4,video/quicktime,video/x-matroska,video/webm"
+              style="display: none;"
+              onchange="onFileInputChange(this)"
             />
-            <button type="button" class="browse-trigger" onclick="document.getElementById('file-input').click()" title="Pilih file dari komputer">
-              Pilih file
-            </button>
           </div>
-
-          <!-- File Display Box (hidden by default) -->
-          <div class="input-bar-group ingest-box" id="file-box" style="display: none;">
-            <div class="file-chip">
-              <strong id="file-display-name">Belum ada file dipilih</strong>
-              <span id="file-display-size"></span>
-            </div>
-            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('file-input').click()">Ganti file</button>
-            <button type="button" class="file-clear-btn" onclick="clearSelectedFile()" title="Hapus file" aria-label="Batal pilih file">&times;</button>
-          </div>
-
-          <!-- Hidden Native File Input -->
-          <input
-            type="file"
-            id="file-input"
-            name="file"
-            accept="video/mp4,video/quicktime,video/x-matroska,video/webm"
-            style="display: none;"
-            onchange="onFileInputChange(this)"
-          />
-
-          <!-- Preset / Brand Kit Dropdown -->
-          <label for="preset_id" class="sr-only">Preset Brand Kit</label>
-          <select name="preset_id" id="preset_id" class="cockpit-select" aria-label="Pilih Preset Subtitle &amp; Gaya">
-            <option value="default">Preset: Default</option>
-            {% for p in presets %}
-              {% if p.id != 'default' %}
-              <option value="{{ p.id }}">{{ p.name }}</option>
-              {% endif %}
-            {% endfor %}
-          </select>
-
-          <!-- Primary Submit Button -->
-          <button type="submit" class="btn btn-primary" id="btn-submit" style="height: 42px; padding: 0 18px;">
-            <span>Buat klip</span>
-            <span aria-hidden="true">&rarr;</span>
-          </button>
-
-          <!-- Sample URL Button -->
-          <button type="button" class="btn btn-ghost" id="btn-sample" onclick="loadSampleUrl()" style="height: 42px;">
-            Coba contoh
-          </button>
         </div>
-
-        <!-- Mode Cepat (YouTube Fast Scan) -->
-        <div class="fast-scan-row" id="fast-scan-wrap">
-          <div class="fast-scan-left">
-            <label class="fast-scan-label" for="fast_scan">
-              <input type="checkbox" id="fast_scan" name="fast_scan" value="1" checked onchange="onFastScanChange(this)" />
-              <span class="fast-scan-switch" aria-hidden="true"></span>
-              <span class="fast-scan-text-wrap">
-                <span>Mode cepat (YouTube)</span>
-                <span class="fast-scan-badge">Subtitle</span>
-              </span>
-            </label>
-          </div>
-          <span class="fast-scan-hint" id="fast-scan-hint">Katalog dibuat dari subtitle YouTube, video diunduh per klip saat pratinjau/render.</span>
-        </div>
-
-        <!-- Advanced Options Drawer -->
-        <details class="cockpit-advanced" id="advanced-drawer">
-          <summary>Opsi lanjutan</summary>
-          <div class="advanced-body">
-            <div>
-              <label for="campaign_id" class="eyebrow" style="display: block; margin-bottom: 4px;">Campaign Profil</label>
-              <select name="campaign_id" id="campaign_id" class="cockpit-select" style="height: 38px;">
-                <option value="none">Tanpa Campaign</option>
-              </select>
-            </div>
-            <div style="margin-top: 16px;">
-              <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer;" for="auto_render_cb">
-                <input type="checkbox" id="auto_render_cb" onchange="onAutoRenderChange(this)" />
-                <span>Render klip otomatis setelah kurasi selesai</span>
-              </label>
-              <input type="hidden" name="auto_render" id="auto_render" value="false" />
-            </div>
-          </div>
-        </details>
 
         <!-- Status & Feedback -->
         <div id="form-msg" role="status" aria-live="polite" style="min-height: 20px; font-size: 13px; margin-top: 8px; color: var(--text-2);"></div>
 
         <!-- Backward Compatibility Dummy Targets -->
         <div style="display: none;" aria-hidden="true">
+          <input type="hidden" name="campaign_id" id="campaign_id" value="none" />
+          <input type="hidden" name="auto_render" id="auto_render" value="false" />
+          <input type="checkbox" id="auto_render_cb" />
+          <button type="button" id="btn-sample" onclick="loadSampleUrl()"></button>
+          <div id="advanced-drawer"></div>
           <div id="url-pane"></div>
           <div id="file-pane"></div>
           <button type="button" id="tab-url"></button>
           <button type="button" id="tab-file"></button>
           <button type="submit" id="btn-submit-file"></button>
           <div id="dropzone-label"></div>
+          <button type="button" id="mode-url"></button>
+          <button type="button" id="mode-file"></button>
+          <div id="url-box"></div>
+          <div id="file-box"></div>
         </div>
       </form>
     </section>
@@ -263,7 +593,14 @@
       <div class="library-head">
         <div>
           <span class="eyebrow">Pustaka Studio</span>
-          <h2 class="library-heading" id="library-heading">Riwayat sesi</h2>
+          <div class="library-title-row">
+            <h2 class="library-heading" id="library-heading">Riwayat sesi</h2>
+            {% set active_count = sessions|selectattr('status', 'in', ['running', 'processing', 'queued'])|list|length %}
+            <span class="library-active-badge" id="library-active-badge" style="{% if active_count == 0 %}display: none;{% endif %}">
+              <span class="pill-live-dot" aria-hidden="true"></span>
+              <span><strong id="library-active-count">{{ active_count }}</strong> aktif</span>
+            </span>
+          </div>
           <p class="library-desc">Koleksi proyek video, status klip siap render, dan arsip pemrosesan darkroom.</p>
         </div>
 
@@ -286,14 +623,27 @@
         </div>
       </div>
 
-      <!-- Cockpit controls: search + filter status -->
-      <div class="cockpit-controls" style="margin-top: var(--sp-4);">
+      <!-- Cockpit controls: search + select all + filter status in ONE bar -->
+      <div class="cockpit-controls">
         <div class="search-box-wrap">
           <label for="session-search" class="visually-hidden">Cari proyek atau video</label>
           <span class="search-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </span>
           <input type="text" id="session-search" class="session-search" placeholder="Cari nama video atau ID..." aria-label="Cari proyek berdasarkan nama video atau ID" oninput="filterSessions()" />
+        </div>
+
+        <!-- Bulk action toolbar -->
+        <div class="bulk-toolbar" id="bulk-toolbar" style="{% if not sessions %}display: none;{% endif %}">
+          <label class="select-all-label" for="check-all">
+            <input type="checkbox" id="check-all" class="custom-checkbox" onchange="toggleSelectAll(this)" />
+            <span>Pilih semua</span>
+          </label>
+          <span class="selected-count-badge" id="selected-count-badge" style="display: none;">0 dipilih</span>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-clear-selection" onclick="clearSelection()" style="display: none;">Batal</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-bulk-delete" onclick="deleteSelectedSessions()" style="display: none;">
+            Hapus (<span id="btn-count">0</span>)
+          </button>
         </div>
 
         <div class="filter-chips" role="group" aria-label="Filter status proyek">
@@ -315,27 +665,10 @@
         </div>
       </div>
 
-      <!-- Bulk action toolbar -->
-      <div class="bulk-toolbar" id="bulk-toolbar" style="{% if not sessions %}display: none;{% endif %}">
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <label class="select-all-label" for="check-all">
-            <input type="checkbox" id="check-all" class="custom-checkbox" onchange="toggleSelectAll(this)" />
-            <span>Pilih semua</span>
-          </label>
-          <span class="selected-count-badge" id="selected-count-badge" style="display: none;">0 dipilih</span>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <button type="button" class="btn btn-sm btn-secondary" id="btn-clear-selection" onclick="clearSelection()" style="display: none;">Batal</button>
-          <button type="button" class="btn btn-sm btn-danger" id="btn-bulk-delete" onclick="deleteSelectedSessions()" style="display: none;">
-            Hapus (<span id="btn-count">0</span>)
-          </button>
-        </div>
-      </div>
-
       <!-- Project Library Grid -->
-      <div class="history-list project-library-grid" id="sessions-container">
+      <div class="history-list project-library-grid{% if sessions|length == 1 %} is-single-visible{% endif %}" id="sessions-container">
         {% for s in sessions %}
-        <article class="history-item project-card" id="session-card-{{ s.id }}" data-search="{{ (s.source_name or s.source_url or s.id[:8])|lower }}" data-status="{{ s.status }}" data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}">
+        <article class="history-item project-card{% if s.status in ['running', 'processing'] %} is-running{% elif s.status == 'queued' %} is-queued{% elif s.status in ['failed', 'error'] %} is-failed{% endif %}" id="session-card-{{ s.id }}" data-search="{{ ((s.source_name or '') ~ ' ' ~ (s.channel_name or '') ~ ' ' ~ (s.source_url or '') ~ ' ' ~ s.id[:8])|lower }}" data-status="{{ s.status }}" data-stage="{{ s.stage or '' }}" data-progress="{{ s.progress if s.progress is not none else '' }}" data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}">
           <!-- Poster / Darkroom Placeholder -->
           <div class="project-poster-wrap" onclick="toggleItemSelect('{{ s.id }}')">
             {% if s.poster_url %}
@@ -343,6 +676,12 @@
             {% endif %}
             <div class="project-poster-placeholder" style="{% if s.poster_url %}display: none;{% else %}display: flex;{% endif %}">
               <div class="darkroom-grid-overlay" aria-hidden="true"></div>
+              {% if s.status in ['running', 'processing'] %}
+              <div class="poster-live-overlay" aria-hidden="true">
+                <span class="poster-radar-dot"></span>
+                <span>SEDANG PROSES</span>
+              </div>
+              {% endif %}
               <div class="poster-slate-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="2" y="3" width="20" height="18" rx="2"/>
@@ -368,7 +707,21 @@
 
             <!-- Status Pill badge -->
             <div class="project-badge-wrap">
-              <span class="pill pill-{{ s.status }} status-pill-text">{{ {'queued':'Antre','running':'Proses','processing':'Proses','done':'Selesai','succeeded':'Selesai','completed':'Selesai','finished':'Selesai','failed':'Gagal','error':'Gagal','canceled':'Dibatalkan','cancelled':'Dibatalkan'}.get(s.status, s.status) }}</span>
+              {% if s.status in ['running', 'processing'] %}
+              <span class="pill pill-running status-pill-text is-live" title="Sesi sedang aktif dikerjakan">
+                <span class="pill-live-dot" aria-hidden="true"></span>
+                <span class="pill-label-text">PROSES</span>
+              </span>
+              {% elif s.status == 'queued' %}
+              <span class="pill pill-queued status-pill-text" title="Menunggu antrean worker">
+                <span class="pill-queued-dot" aria-hidden="true"></span>
+                <span class="pill-label-text">ANTRE</span>
+              </span>
+              {% elif s.status in ['failed', 'error'] %}
+              <span class="pill pill-failed status-pill-text" title="{{ s.message or s.error or 'Gagal diproses' }}">GAGAL</span>
+              {% else %}
+              <span class="pill pill-{{ s.status }} status-pill-text">{{ {'done':'Selesai','succeeded':'Selesai','completed':'Selesai','finished':'Selesai','canceled':'Dibatalkan','cancelled':'Dibatalkan'}.get(s.status, s.status) }}</span>
+              {% endif %}
             </div>
           </div>
 
@@ -378,12 +731,55 @@
               <code class="mono project-id" title="Job ID: {{ s.id }}">#{{ s.id[:8] }}</code>
               <span class="meta-dot" aria-hidden="true">&bull;</span>
               <span class="session-date mono-date" data-ts="{{ s.created_at }}">memuat...</span>
+              <span class="meta-dot" aria-hidden="true">&bull;</span>
+              <span class="poster-source-type mono" style="position: static; padding: 1px 6px; font-size: 10px;">{{ s.source_type|upper if s.source_type else 'URL' }}</span>
+              {% if s.channel_name %}
+              <span class="meta-dot" aria-hidden="true">&bull;</span>
+              <span class="project-channel-name" title="Channel: {{ s.channel_name }}">{{ s.channel_name }}</span>
+              {% endif %}
             </div>
 
             <h2 class="project-title" title="{{ s.source_name or s.source_url }}">
               {{ s.source_name or s.source_url }}
             </h2>
 
+            {% if s.status in ['running', 'processing'] %}
+            {% set working_pct = (((s.progress or 0.15) * 100) | round(0) | int) if s.progress else 15 %}
+            <div class="project-stats-meter is-working">
+              <div class="project-clips-info">
+                <span class="clips-label is-stage-label">
+                  <span class="spinner-inline" aria-hidden="true"></span>
+                  <span class="stage-text">{{ {'download':'Mengunduh video sumber','downloading':'Mengunduh video sumber','captions':'Memproses subtitle YouTube','probe':'Membaca metadata video','transcribe':'Transkripsi audio Whisper','transcribing':'Transkripsi audio Whisper','analyze':'Menganalisis momen viral AI','curating':'Kurasi momen viral','clipping':'Memotong klip','render':'Merender klip kandidat','rendering':'Merender klip kandidat'}.get((s.stage or '')|lower, s.message or 'Sedang memproses video...') }}</span>
+                </span>
+                <span class="clips-ratio mono is-stage-ratio">{{ working_pct }}%</span>
+              </div>
+              <div class="project-meter-bar is-working-bar" role="progressbar" aria-valuenow="{{ working_pct }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="project-meter-fill is-working-fill" style="width: {{ working_pct }}%;"></div>
+              </div>
+            </div>
+            {% elif s.status == 'queued' %}
+            <div class="project-stats-meter is-queued">
+              <div class="project-clips-info">
+                <span class="clips-label is-stage-label">Menunggu antrean pemrosesan...</span>
+                <span class="clips-ratio mono">ANTRE</span>
+              </div>
+              <div class="project-meter-bar is-queued-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+                <div class="project-meter-fill is-queued-fill" style="width: 100%;"></div>
+              </div>
+            </div>
+            {% elif s.status in ['failed', 'error', 'canceled', 'cancelled'] %}
+            {% set is_canc = s.status in ['canceled', 'cancelled'] %}
+            {% set err_text = s.message or s.error or ('Dibatalkan pengguna' if is_canc else 'Gagal diproses') %}
+            <div class="project-stats-meter is-failed">
+              <div class="project-clips-info">
+                <span class="clips-label is-stage-label {% if is_canc %}text-muted{% else %}text-danger{% endif %}" title="{{ err_text }}">{{ (err_text[:45] ~ '...') if err_text|length > 45 else err_text }}</span>
+                <span class="clips-ratio mono {% if is_canc %}text-muted{% else %}text-danger{% endif %}">{{ 'BATAL' if is_canc else 'GAGAL' }}</span>
+              </div>
+              <div class="project-meter-bar is-failed-bar" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+                <div class="project-meter-fill is-failed-fill" style="width: 100%;"></div>
+              </div>
+            </div>
+            {% else %}
             <div class="project-stats-meter">
               <div class="project-clips-info">
                 <span class="clips-label">Klip siap render</span>
@@ -393,10 +789,28 @@
                 <div class="project-meter-fill" style="width: {{ ((s.rendered_clips / s.total_clips * 100) | round(0) | int) if s.total_clips > 0 else 0 }}%;"></div>
               </div>
             </div>
+            {% endif %}
           </div>
 
           <!-- Card Actions -->
           <div class="project-card-actions" onclick="event.stopPropagation()">
+            {% if s.status in ['running', 'processing', 'queued', 'leased'] %}
+            <button type="button" class="btn btn-sm btn-card-cancel" onclick="cancelSession('{{ s.id }}', this)" title="Batalkan proses sesi ini">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="15" y1="9" x2="9" y2="15"/>
+                <line x1="9" y1="9" x2="15" y2="15"/>
+              </svg>
+              <span>Batalkan</span>
+            </button>
+            {% elif s.status in ['failed', 'canceled', 'cancelled', 'error'] %}
+            <button type="button" class="btn btn-sm btn-card-retry" onclick="retrySession('{{ s.id }}', this)" title="Coba lagi proses sesi ini">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
+                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+              </svg>
+              <span>Coba lagi</span>
+            </button>
+            {% endif %}
             <a href="/jobs/{{ s.id }}" class="btn btn-sm btn-cockpit-open">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
                 <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
@@ -456,16 +870,120 @@
         </div>
       </div>
     </section>
+      </div><!-- /.cockpit-workspace-main -->
+
+      <aside class="cockpit-workspace-sidebar" id="channels-sidebar-aside" aria-label="Sidebar pantauan channel">
+        <!-- Channel Pantauan / Bookmarks Section -->
+        <section class="card channels-card" id="channels-section" aria-label="Pantauan Channel YouTube">
+          <div class="channels-head">
+            <div>
+              <span class="eyebrow">Kanal Pantauan</span>
+              <div class="channels-title-row">
+                <h2 class="channels-heading" id="channels-heading">Channel YouTube Pantauan</h2>
+                <span class="channels-count-badge" id="channels-count-badge" style="{% if not channels %}display: none;{% endif %}">
+                  <strong id="channels-count">{{ channels|length if channels is defined else 0 }}</strong> channel
+                </span>
+              </div>
+              <p class="channels-desc">Pantau video kreator favorit &amp; 1-klik buat klip.</p>
+            </div>
+            <div class="channels-add-wrap" id="channels-add-wrap">
+              <div class="channels-search-input-box">
+                <span class="channels-search-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </span>
+                <input type="text" id="channel-add-input" class="channel-add-input" placeholder="Cari nama channel / ketik @handle..." aria-label="Nama, URL, atau handle channel YouTube" oninput="onChannelSearchInput()" onkeydown="handleChannelSearchKeydown(event)" autocomplete="off" />
+                <button type="button" class="channel-search-clear-btn" id="channel-search-clear" onclick="clearChannelSearch()" style="display: none;" title="Hapus pencarian">&times;</button>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-add-channel" onclick="handleChannelAddOrSearch()">
+                <span id="btn-add-channel-label">+ Pantau</span>
+              </button>
+              <div class="channel-search-dropdown" id="channel-search-dropdown" style="display: none;">
+                <div class="channel-search-dropdown-head">
+                  <span class="channel-search-dropdown-title">Hasil Pencarian Channel</span>
+                  <button type="button" class="channel-search-close-btn" onclick="closeChannelSearchDropdown()" title="Tutup">&times;</button>
+                </div>
+                <div class="channel-search-results-list" id="channel-search-results-list">
+                  <!-- Hasil pencarian via JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Channel Tabs & Video Content -->
+          <div id="channels-content">
+            <!-- Rendered via JS and initialized with SSR data -->
+          </div>
+        </section>
+      </aside>
+    </div><!-- /.cockpit-workspace-layout -->
   </main>
 
   <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- Modal Konfirmasi Hapus Sesi (Danger Safety Modal) -->
+  <div id="delete-session-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" style="display:none;" onclick="handleDeleteModalBackdropClick(event)">
+    <div class="modal-content modal-confirm-danger">
+      <div class="delete-modal-head">
+        <div class="delete-modal-icon-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <line x1="10" y1="11" x2="10" y2="17"></line>
+            <line x1="14" y1="11" x2="14" y2="17"></line>
+          </svg>
+        </div>
+        <div>
+          <h3 id="delete-modal-title" class="delete-modal-title">Hapus Sesi Proyek?</h3>
+          <p id="delete-modal-sub" class="delete-modal-sub">Seluruh file dan data sesi akan dibersihkan permanen.</p>
+        </div>
+      </div>
+
+      <div class="delete-modal-body">
+        <div class="delete-modal-target-box">
+          <div class="delete-modal-target-label">Target yang akan dihapus:</div>
+          <div id="delete-modal-target-title" class="delete-modal-target-title">Memuat...</div>
+        </div>
+
+        <ul class="delete-modal-details-list">
+          <li>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Semua file video klip MP4 yang sudah dirender</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Video sumber asli dan potongan segmen</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Transkrip Whisper, poster, thumbnail, dan metadata katalog</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Seluruh file cache sementara tanpa ada yang tertinggal</span>
+          </li>
+        </ul>
+
+        <div class="delete-modal-warning-note">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          <span>Tindakan ini tidak dapat dibatalkan. Pastikan Anda sudah mengunduh klip yang dibutuhkan.</span>
+        </div>
+      </div>
+
+      <div class="delete-modal-footer">
+        <button type="button" class="btn btn-secondary btn-cancel-del" id="delete-modal-btn-cancel" onclick="closeDeleteModal()">Batal</button>
+        <button type="button" class="btn btn-danger btn-confirm-del" id="delete-modal-btn-confirm" onclick="confirmDeleteAction()">
+          <span id="delete-modal-confirm-label">Hapus Permanen</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toasts" role="status" aria-live="polite"></div>
 
   <script>
     // --- State & Variables ---
     const FOCUS_LIBRARY = {{ focus_library|tojson if focus_library is defined else false }};
     let currentStatusFilter = 'all';
-    let userToggledFastScan = false;
     let syncTimer = null;
     let hasAutoFocused = false;
 
@@ -480,48 +998,6 @@
       return STATUS_LABELS[status] || status || 'Antre';
     }
 
-    function isYouTubeUrl(val) {
-      if (!val) return false;
-      return /(?:youtube\.com|youtu\.be)/i.test(val);
-    }
-
-    function onFastScanChange(cb) {
-      userToggledFastScan = true;
-    }
-
-    function updateFastScanState() {
-      const sourceType = document.getElementById('source_type') ? document.getElementById('source_type').value : 'url';
-      const urlInput = document.getElementById('url-input');
-      const urlVal = (urlInput ? urlInput.value : '').trim();
-      const fsWrap = document.getElementById('fast-scan-wrap');
-      const fsCb = document.getElementById('fast_scan');
-      if (!fsCb) return;
-
-      if (sourceType === 'file') {
-        fsCb.checked = false;
-        fsCb.disabled = true;
-        if (fsWrap) {
-          fsWrap.classList.add('is-disabled');
-          fsWrap.classList.remove('is-youtube');
-        }
-      } else {
-        fsCb.disabled = false;
-        if (fsWrap) fsWrap.classList.remove('is-disabled');
-        const isYT = isYouTubeUrl(urlVal);
-        if (isYT) {
-          if (!userToggledFastScan) fsCb.checked = true;
-          if (fsWrap) fsWrap.classList.add('is-youtube');
-        } else {
-          if (fsWrap) fsWrap.classList.remove('is-youtube');
-          if (!userToggledFastScan && urlVal.length > 0) {
-            fsCb.checked = false;
-          } else if (!userToggledFastScan && urlVal.length === 0) {
-            fsCb.checked = true;
-          }
-        }
-      }
-    }
-
     function setIngestMode(mode) {
       const sourceType = document.getElementById('source_type');
       const urlBox = document.getElementById('url-box');
@@ -529,10 +1005,18 @@
       const modeUrl = document.getElementById('mode-url');
       const modeFile = document.getElementById('mode-file');
       const urlInput = document.getElementById('url-input');
+      const fileChip = document.getElementById('omni-file-chip');
 
       if (sourceType) sourceType.value = mode;
 
+      const attachLabel = document.querySelector('.omni-btn-attach .attach-label');
       if (mode === 'url') {
+        if (urlInput) {
+          urlInput.style.display = '';
+          urlInput.removeAttribute('required');
+        }
+        if (fileChip) fileChip.style.display = 'none';
+        if (attachLabel) attachLabel.textContent = 'Pilih file';
         if (urlBox) urlBox.style.display = 'flex';
         if (fileBox) fileBox.style.display = 'none';
         if (modeUrl) {
@@ -543,11 +1027,13 @@
           modeFile.classList.remove('active');
           modeFile.setAttribute('aria-pressed', 'false');
         }
-        if (urlInput) {
-          urlInput.setAttribute('required', 'true');
-          urlInput.focus();
-        }
       } else {
+        if (urlInput) {
+          urlInput.style.display = 'none';
+          urlInput.removeAttribute('required');
+        }
+        if (fileChip) fileChip.style.display = 'inline-flex';
+        if (attachLabel) attachLabel.textContent = 'Ganti file';
         if (urlBox) urlBox.style.display = 'none';
         if (fileBox) fileBox.style.display = 'flex';
         if (modeUrl) {
@@ -558,22 +1044,27 @@
           modeFile.classList.add('active');
           modeFile.setAttribute('aria-pressed', 'true');
         }
-        if (urlInput) {
-          urlInput.removeAttribute('required');
-        }
       }
-      updateFastScanState();
     }
 
     function onUrlInput(el) {
-      const val = (el.value || '').trim();
-      if (val.startsWith('http://') || val.startsWith('https://')) {
+      const input = el || document.getElementById('url-input');
+      const val = input ? (input.value || '').trim() : '';
+      const omniBar = document.getElementById('omni-bar');
+      if (omniBar) omniBar.classList.remove('is-invalid');
+      const sourceType = document.getElementById('source_type');
+      if (sourceType && sourceType.value !== 'url') {
         setIngestMode('url');
       }
-      updateFastScanState();
+      const msg = document.getElementById('form-msg');
+      if (msg && msg.textContent && msg.style.color.includes('danger')) {
+        msg.textContent = '';
+      }
     }
 
     function onUrlPaste(e) {
+      const omniBar = document.getElementById('omni-bar');
+      if (omniBar) omniBar.classList.remove('is-invalid');
       setTimeout(() => {
         const input = document.getElementById('url-input');
         if (input) onUrlInput(input);
@@ -582,12 +1073,18 @@
 
     function handleFileSelected(file) {
       if (!file) return;
+      const omniBar = document.getElementById('omni-bar');
+      if (omniBar) omniBar.classList.remove('is-invalid');
       const nameEl = document.getElementById('file-display-name');
       const sizeEl = document.getElementById('file-display-size');
       const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
       if (nameEl) nameEl.textContent = file.name;
       if (sizeEl) sizeEl.textContent = '(' + sizeMb + ' MB)';
+      const urlInput = document.getElementById('url-input');
+      if (urlInput) urlInput.value = '';
       setIngestMode('file');
+      const msg = document.getElementById('form-msg');
+      if (msg) msg.textContent = '';
     }
 
     function onFileInputChange(input) {
@@ -604,16 +1101,22 @@
       if (nameEl) nameEl.textContent = 'Belum ada file dipilih';
       if (sizeEl) sizeEl.textContent = '';
       setIngestMode('url');
+      const urlInput = document.getElementById('url-input');
+      if (urlInput) {
+        urlInput.focus();
+      }
+      const msg = document.getElementById('form-msg');
+      if (msg) msg.textContent = '';
     }
 
     function loadSampleUrl() {
+      clearSelectedFile();
       setIngestMode('url');
       const urlInput = document.getElementById('url-input');
       if (urlInput) {
         urlInput.value = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
         urlInput.focus();
       }
-      updateFastScanState();
       const msg = document.getElementById('form-msg');
       if (msg) {
         msg.style.color = 'var(--text-2)';
@@ -626,24 +1129,29 @@
       if (target) target.value = cb.checked ? 'true' : 'false';
     }
 
-    // Drag and drop handler on entire ingest bar
+    // Drag and drop handler on entire ingest bar & panel
     const ingestPanel = document.getElementById('cockpit-ingest-panel');
-    if (ingestPanel) {
+    const omniBar = document.getElementById('omni-bar');
+    const dropTargets = [ingestPanel, omniBar].filter(Boolean);
+
+    dropTargets.forEach(target => {
       ['dragenter', 'dragover'].forEach(name => {
-        ingestPanel.addEventListener(name, (e) => {
+        target.addEventListener(name, (e) => {
           e.preventDefault();
           e.stopPropagation();
-          ingestPanel.classList.add('dragover');
+          if (ingestPanel) ingestPanel.classList.add('dragover');
+          if (omniBar) omniBar.classList.add('dragover');
         });
       });
       ['dragleave', 'drop'].forEach(name => {
-        ingestPanel.addEventListener(name, (e) => {
+        target.addEventListener(name, (e) => {
           e.preventDefault();
           e.stopPropagation();
-          ingestPanel.classList.remove('dragover');
+          if (ingestPanel) ingestPanel.classList.remove('dragover');
+          if (omniBar) omniBar.classList.remove('dragover');
         });
       });
-      ingestPanel.addEventListener('drop', (e) => {
+      target.addEventListener('drop', (e) => {
         const dt = e.dataTransfer;
         if (dt && dt.files && dt.files.length > 0) {
           const fi = document.getElementById('file-input');
@@ -653,7 +1161,7 @@
           }
         }
       });
-    }
+    });
 
     // Form submit logic
     const form = document.getElementById('job-form');
@@ -662,47 +1170,123 @@
         e.preventDefault();
         const msg = document.getElementById('form-msg');
         const btn = document.getElementById('btn-submit');
+        const omniBar = document.getElementById('omni-bar');
         const sourceType = document.getElementById('source_type').value;
 
-        if (sourceType === 'url') {
-          const urlVal = (document.getElementById('url-input').value || '').trim();
-          if (!urlVal) {
+        const triggerInvalid = (text) => {
+          document.querySelectorAll('.btn-generate-video.is-loading, .channel-quick-btn.is-loading').forEach(b => {
+            b.classList.remove('is-loading');
+            b.innerHTML = '<span aria-hidden="true">&#9889;</span> <span>Buat Klip</span>';
+          });
+          if (omniBar) {
+            omniBar.classList.remove('is-invalid');
+            void omniBar.offsetWidth; // trigger reflow
+            omniBar.classList.add('is-invalid');
+          }
+          if (typeof showToast === 'function') {
+            showToast(text, 'warn');
+          }
+          if (msg) {
             msg.style.color = 'var(--danger)';
-            msg.textContent = 'Tempel URL video terlebih dahulu.';
-            document.getElementById('url-input').focus();
+            msg.textContent = text;
+          }
+        };
+
+        if (sourceType === 'file') {
+          const fi = document.getElementById('file-input');
+          if (!fi || !fi.files || fi.files.length === 0) {
+            triggerInvalid('Pilih file video terlebih dahulu dari komputer.');
             return;
           }
         } else {
-          const fi = document.getElementById('file-input');
-          if (!fi.files || fi.files.length === 0) {
-            msg.style.color = 'var(--danger)';
-            msg.textContent = 'Pilih file video terlebih dahulu.';
+          const urlVal = (document.getElementById('url-input').value || '').trim();
+          if (!urlVal) {
+            triggerInvalid('Tempel tautan video YouTube / Drive atau pilih file dulu, bro.');
+            const urlIn = document.getElementById('url-input');
+            if (urlIn) urlIn.focus();
             return;
           }
         }
 
-        msg.style.color = 'var(--text-2)';
-        msg.textContent = 'Memproses video...';
-        if (btn) btn.disabled = true;
+        if (omniBar) omniBar.classList.remove('is-invalid');
+        if (msg) {
+          msg.style.color = 'var(--text-2)';
+          msg.textContent = 'Memproses video...';
+        }
+        if (btn) {
+          btn.disabled = true;
+          btn.classList.add('is-loading');
+          btn.innerHTML = '<span class="spinner-sm" aria-hidden="true"></span> <span>Memproses...</span>';
+        }
+        if (typeof showToast === 'function') {
+          showToast('Membuat proyek klip baru...', 'normal');
+        }
+
+        const stayOnHome = form.dataset.stayOnHome === '1';
+        delete form.dataset.stayOnHome;
+
+        const resetSubmitUi = () => {
+          document.querySelectorAll('.btn-generate-video.is-loading, .channel-quick-btn.is-loading').forEach(b => {
+            b.classList.remove('is-loading');
+            b.innerHTML = '<span aria-hidden="true">&#9889;</span> <span>Buat Klip</span>';
+          });
+          if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            btn.innerHTML = `
+              <svg class="submit-spark-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z"/>
+              </svg>
+              <span>Buat klip</span>
+              <svg class="submit-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            `;
+          }
+        };
 
         const fd = new FormData(form);
         if (sourceType === 'url') {
           fd.delete('file');
         }
-        const fsCb = document.getElementById('fast_scan');
-        fd.set('fast_scan', (fsCb && fsCb.checked && !fsCb.disabled) ? '1' : '0');
 
         try {
           const res = await fetch('/api/jobs', { method: 'POST', body: fd });
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || 'Gagal membuat job');
-          msg.style.color = 'var(--accent)';
-          msg.textContent = 'Job dibuat. Membuka studio klip...';
+          if (stayOnHome) {
+            resetSubmitUi();
+            const urlIn = document.getElementById('url-input');
+            if (urlIn) {
+              urlIn.value = '';
+              onUrlInput(urlIn);
+            }
+            if (msg) {
+              msg.textContent = '';
+            }
+            if (typeof showToast === 'function') {
+              showToast('Proyek ditambahkan ke antrean! Pantau progresnya di sini.', 'ok');
+            }
+            await syncWorkspaceData();
+            return;
+          }
+          if (msg) {
+            msg.style.color = 'var(--accent)';
+            msg.textContent = 'Job dibuat. Membuka studio klip...';
+          }
+          if (typeof showToast === 'function') {
+            showToast('Proyek berhasil dibuat! Mengalihkan ke studio...', 'ok');
+          }
           setTimeout(() => { location.href = '/jobs/' + data.job_id; }, 400);
         } catch (err) {
-          msg.style.color = 'var(--danger)';
-          msg.textContent = err.message || 'Terjadi kesalahan sistem';
-          if (btn) btn.disabled = false;
+          resetSubmitUi();
+          if (msg) {
+            msg.style.color = 'var(--danger)';
+            msg.textContent = err.message || 'Terjadi kesalahan sistem';
+          }
+          if (typeof showToast === 'function') {
+            showToast(err.message || 'Gagal membuat proyek klip.', 'danger');
+          }
         }
       });
     }
@@ -717,10 +1301,12 @@
       }
     }
     function focusPresetSelect() {
-      const sel = document.getElementById('preset_id');
-      if (sel) {
-        sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        sel.focus();
+      const activeCard = document.querySelector('.preset-card.active') || document.querySelector('.preset-card');
+      const gallery = document.getElementById('preset-gallery');
+      const target = activeCard || gallery;
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.focus();
       }
     }
     function focusSubmitBtn() {
@@ -798,22 +1384,112 @@
       if (!stage) return status === 'running' ? 'Memproses' : 'Menunggu';
       const map = {
         'queued': 'Dalam antrean',
-        'downloading': 'Mengunduh',
-        'transcribing': 'Transkripsi audio',
-        'curating': 'Kurasi momen',
+        'download': 'Mengunduh video sumber',
+        'downloading': 'Mengunduh video sumber',
+        'captions': 'Memproses subtitle YouTube',
+        'probe': 'Membaca metadata video',
+        'transcribe': 'Transkripsi audio Whisper',
+        'transcribing': 'Transkripsi audio Whisper',
+        'analyze': 'Menganalisis momen viral AI',
+        'curating': 'Kurasi momen viral',
         'clipping': 'Memotong klip',
-        'rendering': 'Merender klip',
+        'render': 'Merender klip kandidat',
+        'rendering': 'Merender klip kandidat',
         'done': 'Selesai',
         'failed': 'Gagal',
         'canceled': 'Dibatalkan'
       };
-      return map[stage.toLowerCase()] || stage;
+      return map[String(stage).toLowerCase()] || stage;
+    }
+
+    function renderCardStatusBadgeHtml(status) {
+      status = status || 'queued';
+      if (status === 'running' || status === 'processing') {
+        return '<span class="pill pill-running status-pill-text is-live" title="Sesi sedang aktif dikerjakan"><span class="pill-live-dot" aria-hidden="true"></span><span class="pill-label-text">PROSES</span></span>';
+      }
+      if (status === 'queued') {
+        return '<span class="pill pill-queued status-pill-text" title="Menunggu antrean worker"><span class="pill-queued-dot" aria-hidden="true"></span><span class="pill-label-text">ANTRE</span></span>';
+      }
+      if (status === 'failed' || status === 'error') {
+        return '<span class="pill pill-failed status-pill-text">GAGAL</span>';
+      }
+      return '<span class="pill pill-' + status + ' status-pill-text">' + statusLabel(status) + '</span>';
+    }
+
+    function renderCardStatsMeterHtml(job) {
+      const status = job.status || 'queued';
+      const clipCount = typeof job.clip_count === 'number' ? job.clip_count : (job.total_clips || 0);
+      const renderedCount = typeof job.rendered_count === 'number' ? job.rendered_count : (job.rendered_clips || 0);
+
+      if (status === 'running' || status === 'processing') {
+        const stageText = formatStageText(job.stage, status);
+        const rawProg = typeof job.progress === 'number' ? job.progress : 0.15;
+        const pct = Math.max(8, Math.min(98, Math.round(rawProg <= 1 ? rawProg * 100 : rawProg)));
+        return '' +
+          '<div class="project-clips-info">' +
+            '<span class="clips-label is-stage-label">' +
+              '<span class="spinner-inline" aria-hidden="true"></span>' +
+              '<span class="stage-text">' + escapeHtmlAttr(stageText) + '</span>' +
+            '</span>' +
+            '<span class="clips-ratio mono is-stage-ratio">' + pct + '%</span>' +
+          '</div>' +
+          '<div class="project-meter-bar is-working-bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
+            '<div class="project-meter-fill is-working-fill" style="width:' + pct + '%;"></div>' +
+          '</div>';
+      }
+
+      if (status === 'queued') {
+        return '' +
+          '<div class="project-clips-info">' +
+            '<span class="clips-label is-stage-label">Menunggu antrean pemrosesan...</span>' +
+            '<span class="clips-ratio mono">ANTRE</span>' +
+          '</div>' +
+          '<div class="project-meter-bar is-queued-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">' +
+            '<div class="project-meter-fill is-queued-fill" style="width:100%;"></div>' +
+          '</div>';
+      }
+
+      if (status === 'failed' || status === 'error' || status === 'canceled' || status === 'cancelled') {
+        const isCanceled = status === 'canceled' || status === 'cancelled';
+        const errMsg = job.message || job.error || (isCanceled ? 'Dibatalkan pengguna' : 'Gagal diproses');
+        const ratioText = isCanceled ? 'BATAL' : 'GAGAL';
+        const textClass = isCanceled ? 'text-muted' : 'text-danger';
+        return '' +
+          '<div class="project-clips-info">' +
+            '<span class="clips-label is-stage-label ' + textClass + '" title="' + escapeHtmlAttr(errMsg) + '">' + escapeHtmlAttr(errMsg.length > 40 ? errMsg.slice(0, 37) + '...' : errMsg) + '</span>' +
+            '<span class="clips-ratio mono ' + textClass + '">' + ratioText + '</span>' +
+          '</div>' +
+          '<div class="project-meter-bar is-failed-bar" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">' +
+            '<div class="project-meter-fill is-failed-fill" style="width:100%;"></div>' +
+          '</div>';
+      }
+
+      const pct = clipCount > 0 ? Math.round((renderedCount / clipCount) * 100) : 0;
+      return '' +
+        '<div class="project-clips-info">' +
+          '<span class="clips-label">Klip siap render</span>' +
+          '<span class="clips-ratio mono"><strong class="card-rendered-count">' + renderedCount + '</strong>/<span class="card-total-count">' + clipCount + '</span></span>' +
+        '</div>' +
+        '<div class="project-meter-bar" role="progressbar" aria-valuenow="' + renderedCount + '" aria-valuemin="0" aria-valuemax="' + clipCount + '">' +
+          '<div class="project-meter-fill" style="width:' + pct + '%;"></div>' +
+        '</div>';
     }
 
     function renderActiveQueue(activeJobs) {
       const strip = document.getElementById('active-queue-strip');
       const countEl = document.getElementById('queue-count');
       const container = document.getElementById('queue-items-container');
+      const activeBadge = document.getElementById('library-active-badge');
+      const activeCount = document.getElementById('library-active-count');
+
+      if (activeBadge && activeCount) {
+        if (activeJobs && activeJobs.length > 0) {
+          activeCount.textContent = String(activeJobs.length);
+          activeBadge.style.display = 'inline-flex';
+        } else {
+          activeBadge.style.display = 'none';
+        }
+      }
 
       if (!activeJobs || activeJobs.length === 0) {
         if (strip) strip.style.display = 'none';
@@ -856,20 +1532,81 @@
       }
     }
 
-    async function cancelJob(jobId, btnEl) {
-      if (btnEl) btnEl.disabled = true;
-      try {
-        const res = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.detail || 'Gagal membatalkan job');
+    async function cancelSession(jobId, btnEl) {
+      if (!jobId) return;
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.classList.add('is-loading');
+        btnEl.innerHTML = '<span class="spinner-sm" aria-hidden="true"></span> <span>Membatalkan...</span>';
+      }
+
+      const card = document.getElementById('session-card-' + jobId);
+      if (card) {
+        const stageEl = card.querySelector('.stage-text');
+        if (stageEl) {
+          stageEl.textContent = 'Membatalkan proses video...';
         }
-        syncWorkspaceData();
+        card.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+        card.style.opacity = '0.5';
+        card.style.pointerEvents = 'none';
+      }
+
+      try {
+        const startTime = Date.now();
+        const res = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok !== true) {
+          throw new Error(data.detail || data.error || 'Gagal membatalkan sesi');
+        }
+
+        // Langsung bersihkan file dan hapus sesi di server agar tuntas
+        try {
+          await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/delete', {
+            method: 'POST'
+          });
+        } catch (_) {}
+
+        // Pastikan transisi loading minimal 400ms terlihat jelas bagi pengguna ("ada loadnya untuk memastikan benar2 batal")
+        const elapsed = Date.now() - startTime;
+        if (elapsed < 400) {
+          await new Promise(r => setTimeout(r, 400 - elapsed));
+        }
+
+        // Hapus kartu dari DOM seketika dengan animasi fade-out & update stats
+        if (card) {
+          card.style.opacity = '0';
+          card.style.transform = 'scale(0.96)';
+          setTimeout(() => {
+            if (card && card.parentNode) {
+              card.remove();
+              refreshStats();
+            }
+          }, 180);
+        }
+
+        if (typeof syncWorkspaceData === 'function') {
+          syncWorkspaceData();
+        }
+
+        showToast('Proses video berhasil dibatalkan.', 'normal');
       } catch (err) {
         showToast(err.message || 'Gagal membatalkan', 'danger');
-        if (btnEl) btnEl.disabled = false;
+        if (card) {
+          card.style.opacity = '1';
+          card.style.pointerEvents = 'auto';
+        }
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.classList.remove('is-loading');
+          btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><span>Batalkan</span>';
+        }
       }
     }
+
+    const cancelJob = cancelSession;
 
     // --- Bulk Selection & Toolbar ---
     function getSelectedCheckboxes() {
@@ -1012,6 +1749,11 @@
         }
       }
 
+      const container = document.getElementById('sessions-container');
+      if (container) {
+        container.classList.toggle('is-single-visible', visibleCount === 1);
+      }
+
       updateToolbar();
     }
 
@@ -1079,93 +1821,228 @@
           if (ctaBtn) ctaBtn.style.display = 'inline-flex';
         }
         if (checklist) checklist.style.display = 'block';
+      } else {
+        if (toolbar) toolbar.style.display = '';
+        filterSessions();
+      }
+
+      const container = document.getElementById('sessions-container');
+      if (container) {
+        const visibleCards = Array.from(container.querySelectorAll('.project-card')).filter(c => c.style.display !== 'none');
+        container.classList.toggle('is-single-visible', visibleCards.length === 1);
       }
 
       updateFilterCounts();
       updateToolbar();
     }
 
-    // --- Deletion Handlers ---
-    async function deleteSession(jobId, title) {
-      const card = document.getElementById('session-card-' + jobId);
-      const sessionTitle = title || (card ? card.getAttribute('data-title') : jobId) || jobId;
-      if (!confirm('Hapus sesi "' + sessionTitle + '" permanen?\n\nFile klip, video sumber, dan transkrip akan dihapus.')) return;
-      if (card) { card.style.opacity = '0.5'; card.style.pointerEvents = 'none'; }
+    // --- Retry Handler ---
+    async function retrySession(jobId, btn) {
+      if (!jobId) return;
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+      }
       try {
-        const res = await fetch('/api/jobs/' + jobId + '/delete', { method: 'POST' });
-        const data = await res.json();
-        if (data.ok) {
-          const msg = 'Sesi dihapus' + (data.freed_mb ? ' (' + data.freed_mb + ' MB)' : '');
-          showToast(msg, 'success');
-          announceSr(msg);
-          if (card) { card.remove(); refreshStats(); }
-        } else {
-          const errMsg = 'Gagal menghapus: ' + (data.error || 'kesalahan');
-          showToast(errMsg, 'danger');
-          announceSr(errMsg);
-          if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+        const res = await fetch('/api/jobs/' + jobId + '/retry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || 'Gagal memulai ulang sesi', 'danger');
+          if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+          }
+          return;
+        }
+        showToast('Memulai ulang sesi...', 'success');
+        if (typeof syncWorkspaceData === 'function') {
+          syncWorkspaceData();
         }
       } catch (err) {
-        showToast('Error: ' + err.message, 'danger');
-        announceSr('Error: ' + err.message);
-        if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+        showToast('Error koneksi: ' + err.message, 'danger');
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+        }
       }
     }
 
-    async function deleteSelectedSessions() {
-      const selected = getSelectedCheckboxes();
-      if (selected.length === 0) return;
-      const count = selected.length;
-      const jobIds = selected.map(cb => cb.value);
-      if (!confirm('Hapus ' + count + ' sesi terpilih? Semua klip dan video sumber akan dihapus.')) return;
-      jobIds.forEach(id => {
-        const card = document.getElementById('session-card-' + id);
-        if (card) { card.style.opacity = '0.4'; card.style.pointerEvents = 'none'; }
-      });
-      const btnDelete = document.getElementById('btn-bulk-delete');
-      if (btnDelete) {
-        btnDelete.disabled = true;
-        btnDelete.innerHTML = '<span class="spinner-inline"></span> Menghapus';
+    // --- Delete Confirmation Modal State & Handlers ---
+    let pendingDeleteAction = null;
+
+    function openDeleteModal(jobId, title) {
+      const card = document.getElementById('session-card-' + jobId);
+      const sessionTitle = title || (card ? card.getAttribute('data-title') : jobId) || jobId;
+      const modal = document.getElementById('delete-session-modal');
+      const targetTitle = document.getElementById('delete-modal-target-title');
+      const modalSub = document.getElementById('delete-modal-sub');
+      const confirmLabel = document.getElementById('delete-modal-confirm-label');
+      const confirmBtn = document.getElementById('delete-modal-btn-confirm');
+      const cancelBtn = document.getElementById('delete-modal-btn-cancel');
+
+      if (targetTitle) targetTitle.textContent = sessionTitle;
+      if (modalSub) modalSub.textContent = '1 sesi proyek dan seluruh file cache akan dibersihkan permanen.';
+      if (confirmLabel) confirmLabel.textContent = 'Hapus Permanen';
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      pendingDeleteAction = { type: 'single', jobId: jobId, title: sessionTitle, card: card };
+
+      if (modal) {
+        modal.style.display = 'flex';
+        void modal.offsetWidth;
+        modal.classList.add('open');
       }
-      try {
-        const res = await fetch('/api/jobs/batch-delete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job_ids: jobIds })
+      if (cancelBtn) cancelBtn.focus();
+    }
+
+    function openBatchDeleteModal(count, jobIds) {
+      const modal = document.getElementById('delete-session-modal');
+      const targetTitle = document.getElementById('delete-modal-target-title');
+      const modalSub = document.getElementById('delete-modal-sub');
+      const confirmLabel = document.getElementById('delete-modal-confirm-label');
+      const confirmBtn = document.getElementById('delete-modal-btn-confirm');
+      const cancelBtn = document.getElementById('delete-modal-btn-cancel');
+
+      if (targetTitle) targetTitle.textContent = count + ' Sesi Proyek Terpilih';
+      if (modalSub) modalSub.textContent = count + ' sesi proyek dan seluruh file cache akan dibersihkan permanen.';
+      if (confirmLabel) confirmLabel.textContent = 'Hapus ' + count + ' Sesi';
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      pendingDeleteAction = { type: 'batch', count: count, jobIds: jobIds };
+
+      if (modal) {
+        modal.style.display = 'flex';
+        void modal.offsetWidth;
+        modal.classList.add('open');
+      }
+      if (cancelBtn) cancelBtn.focus();
+    }
+
+    function closeDeleteModal() {
+      const modal = document.getElementById('delete-session-modal');
+      if (modal) {
+        modal.classList.remove('open');
+        setTimeout(() => {
+          if (!modal.classList.contains('open')) {
+            modal.style.display = 'none';
+          }
+        }, 220);
+      }
+      pendingDeleteAction = null;
+    }
+
+    function handleDeleteModalBackdropClick(e) {
+      if (e.target && e.target.id === 'delete-session-modal') {
+        closeDeleteModal();
+      }
+    }
+
+    async function confirmDeleteAction() {
+      if (!pendingDeleteAction) return;
+      const confirmBtn = document.getElementById('delete-modal-btn-confirm');
+      const confirmLabel = document.getElementById('delete-modal-confirm-label');
+      if (confirmBtn) confirmBtn.disabled = true;
+      if (confirmLabel) confirmLabel.innerHTML = '<span class="spinner-sm" aria-hidden="true"></span> Menghapus...';
+
+      if (pendingDeleteAction.type === 'single') {
+        const { jobId, card } = pendingDeleteAction;
+        if (card) { card.style.opacity = '0.5'; card.style.pointerEvents = 'none'; }
+        try {
+          const res = await fetch('/api/jobs/' + jobId + '/delete', { method: 'POST' });
+          const data = await res.json();
+          if (data.ok) {
+            const msg = 'Sesi dihapus' + (data.freed_mb ? ' (' + data.freed_mb + ' MB)' : '');
+            showToast(msg, 'success');
+            announceSr(msg);
+            if (card) { card.remove(); refreshStats(); }
+            closeDeleteModal();
+          } else {
+            const errMsg = 'Gagal menghapus: ' + (data.error || 'kesalahan');
+            showToast(errMsg, 'danger');
+            announceSr(errMsg);
+            if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+            if (confirmBtn) confirmBtn.disabled = false;
+            if (confirmLabel) confirmLabel.textContent = 'Coba Lagi';
+          }
+        } catch (err) {
+          showToast('Error: ' + err.message, 'danger');
+          announceSr('Error: ' + err.message);
+          if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+          if (confirmBtn) confirmBtn.disabled = false;
+          if (confirmLabel) confirmLabel.textContent = 'Coba Lagi';
+        }
+      } else if (pendingDeleteAction.type === 'batch') {
+        const { count, jobIds } = pendingDeleteAction;
+        jobIds.forEach(id => {
+          const card = document.getElementById('session-card-' + id);
+          if (card) { card.style.opacity = '0.4'; card.style.pointerEvents = 'none'; }
         });
-        const data = await res.json();
-        if (data.ok) {
-          const msg = 'Menghapus ' + (data.deleted_jobs || count) + ' sesi' + (data.freed_mb ? ' (' + data.freed_mb + ' MB)' : '');
-          showToast(msg, 'success');
-          announceSr(msg);
-          jobIds.forEach(id => {
-            const card = document.getElementById('session-card-' + id);
-            if (card) card.remove();
+        const btnDelete = document.getElementById('btn-bulk-delete');
+        if (btnDelete) {
+          btnDelete.disabled = true;
+          btnDelete.innerHTML = '<span class="spinner-inline"></span> Menghapus';
+        }
+        try {
+          const res = await fetch('/api/jobs/batch-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ job_ids: jobIds })
           });
-          clearSelection();
-          refreshStats();
-        } else {
-          const errMsg = 'Gagal menghapus: ' + (data.error || 'kesalahan');
-          showToast(errMsg, 'danger');
-          announceSr(errMsg);
+          const data = await res.json();
+          if (data.ok) {
+            const msg = 'Menghapus ' + (data.deleted_jobs || count) + ' sesi' + (data.freed_mb ? ' (' + data.freed_mb + ' MB)' : '');
+            showToast(msg, 'success');
+            announceSr(msg);
+            jobIds.forEach(id => {
+              const card = document.getElementById('session-card-' + id);
+              if (card) card.remove();
+            });
+            clearSelection();
+            refreshStats();
+            closeDeleteModal();
+          } else {
+            const errMsg = 'Gagal menghapus: ' + (data.error || 'kesalahan');
+            showToast(errMsg, 'danger');
+            announceSr(errMsg);
+            jobIds.forEach(id => {
+              const card = document.getElementById('session-card-' + id);
+              if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
+            });
+            if (confirmBtn) confirmBtn.disabled = false;
+            if (confirmLabel) confirmLabel.textContent = 'Coba Lagi';
+          }
+        } catch (err) {
+          showToast('Error: ' + err.message, 'danger');
+          announceSr('Error: ' + err.message);
           jobIds.forEach(id => {
             const card = document.getElementById('session-card-' + id);
             if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
           });
-        }
-      } catch (err) {
-        showToast('Error: ' + err.message, 'danger');
-        announceSr('Error: ' + err.message);
-        jobIds.forEach(id => {
-          const card = document.getElementById('session-card-' + id);
-          if (card) { card.style.opacity = '1'; card.style.pointerEvents = 'auto'; }
-        });
-      } finally {
-        if (btnDelete) {
-          btnDelete.disabled = false;
-          btnDelete.innerHTML = 'Hapus (<span id=\x22' + 'btn-count\x22>0</span>)';
+          if (confirmBtn) confirmBtn.disabled = false;
+          if (confirmLabel) confirmLabel.textContent = 'Coba Lagi';
+        } finally {
+          if (btnDelete) {
+            btnDelete.disabled = false;
+            btnDelete.innerHTML = 'Hapus (<span id=\x22' + 'btn-count\x22>0</span>)';
+          }
         }
       }
+    }
+
+    // --- Deletion Handlers ---
+    function deleteSession(jobId, title) {
+      openDeleteModal(jobId, title);
+    }
+
+    function deleteSelectedSessions() {
+      const selected = getSelectedCheckboxes();
+      if (selected.length === 0) return;
+      const count = selected.length;
+      const jobIds = selected.map(cb => cb.value);
+      openBatchDeleteModal(count, jobIds);
     }
 
     // --- Targeted DOM Patching & Creation ---
@@ -1173,37 +2050,76 @@
       const card = document.getElementById('session-card-' + job.id);
       if (!card) return false;
 
+      const isRunning = job.status === 'running' || job.status === 'processing';
+      const isQueued = job.status === 'queued';
+      const isFailed = job.status === 'failed' || job.status === 'error';
+
+      card.classList.toggle('is-running', isRunning);
+      card.classList.toggle('is-queued', isQueued);
+      card.classList.toggle('is-failed', isFailed);
+
       const oldStatus = card.getAttribute('data-status');
-      if (oldStatus !== job.status) {
-        card.setAttribute('data-status', job.status);
-        const pill = card.querySelector('.status-pill-text');
-        if (pill) {
-          pill.className = 'pill pill-' + job.status + ' status-pill-text';
-          pill.textContent = statusLabel(job.status);
+      const oldStage = card.getAttribute('data-stage') || '';
+      const newStage = job.stage || '';
+      const oldProg = card.getAttribute('data-progress') || '';
+      const newProg = String(job.progress == null ? '' : job.progress);
+
+      const stateChanged = (oldStatus !== job.status) || (oldStage !== newStage) || (oldProg !== newProg);
+
+      card.setAttribute('data-status', job.status);
+      card.setAttribute('data-stage', newStage);
+      card.setAttribute('data-progress', newProg);
+
+      // Status Pill
+      const badgeWrap = card.querySelector('.project-badge-wrap');
+      if (badgeWrap && (oldStatus !== job.status || !badgeWrap.firstElementChild)) {
+        badgeWrap.innerHTML = renderCardStatusBadgeHtml(job.status);
+      }
+
+      // Stats Meter
+      const meterWrap = card.querySelector('.project-stats-meter');
+      if (meterWrap) {
+        if (stateChanged || isRunning || isQueued || isFailed) {
+          meterWrap.className = 'project-stats-meter' + (isRunning ? ' is-working' : (isQueued ? ' is-queued' : (isFailed ? ' is-failed' : '')));
+          meterWrap.innerHTML = renderCardStatsMeterHtml(job);
+        } else {
+          const clipCount = typeof job.clip_count === 'number' ? job.clip_count : (job.total_clips || 0);
+          const renderedCount = typeof job.rendered_count === 'number' ? job.rendered_count : (job.rendered_clips || 0);
+
+          const renderedEl = card.querySelector('.card-rendered-count');
+          const totalEl = card.querySelector('.card-total-count');
+          if (renderedEl && renderedEl.textContent !== String(renderedCount)) {
+            renderedEl.textContent = renderedCount;
+          }
+          if (totalEl && totalEl.textContent !== String(clipCount)) {
+            totalEl.textContent = clipCount;
+          }
+
+          const meterFill = card.querySelector('.project-meter-fill');
+          if (meterFill && clipCount > 0) {
+            const pct = Math.round((renderedCount / clipCount) * 100);
+            meterFill.style.width = pct + '%';
+          }
         }
       }
 
-      const clipCount = typeof job.clip_count === 'number' ? job.clip_count : (job.total_clips || 0);
-      const renderedCount = typeof job.rendered_count === 'number' ? job.rendered_count : (job.rendered_clips || 0);
-
-      const renderedEl = card.querySelector('.card-rendered-count');
-      const totalEl = card.querySelector('.card-total-count');
-      if (renderedEl && renderedEl.textContent !== String(renderedCount)) {
-        renderedEl.textContent = renderedCount;
-      }
-      if (totalEl && totalEl.textContent !== String(clipCount)) {
-        totalEl.textContent = clipCount;
-      }
-
-      const meterFill = card.querySelector('.project-meter-fill');
-      if (meterFill && clipCount > 0) {
-        const pct = Math.round((renderedCount / clipCount) * 100);
-        meterFill.style.width = pct + '%';
+      // Poster Live Overlay
+      let liveOverlay = card.querySelector('.poster-live-overlay');
+      const placeholder = card.querySelector('.project-poster-placeholder');
+      if (isRunning && !job.poster_url) {
+        if (!liveOverlay && placeholder) {
+          liveOverlay = document.createElement('div');
+          liveOverlay.className = 'poster-live-overlay';
+          liveOverlay.setAttribute('aria-hidden', 'true');
+          liveOverlay.innerHTML = '<span class="poster-radar-dot"></span><span>SEDANG PROSES</span>';
+          placeholder.insertBefore(liveOverlay, placeholder.firstElementChild ? placeholder.firstElementChild.nextSibling : null);
+        }
+      } else if (liveOverlay) {
+        liveOverlay.remove();
       }
 
       if (job.poster_url) {
         let img = card.querySelector('.project-poster-img');
-        const placeholder = card.querySelector('.project-poster-placeholder');
         if (!img) {
           img = document.createElement('img');
           img.className = 'project-poster-img';
@@ -1220,6 +2136,70 @@
         }
       }
 
+      // Title & search update if title resolved
+      if (job.source_name) {
+        const titleEl = card.querySelector('.project-title');
+        if (titleEl && titleEl.textContent !== job.source_name) {
+          titleEl.textContent = job.source_name;
+          titleEl.title = job.source_name;
+          card.setAttribute('data-title', escapeHtmlAttr(job.source_name));
+          card.setAttribute('data-search', ((job.source_name || '') + ' ' + (job.channel_name || '') + ' ' + (job.source_url || '') + ' ' + (job.id || '')).toLowerCase());
+        }
+      }
+      if (job.channel_name && !card.querySelector('.project-channel-name')) {
+        const metaEl = card.querySelector('.project-card-meta');
+        if (metaEl) {
+          const dot = document.createElement('span');
+          dot.className = 'meta-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          dot.innerHTML = '&bull;';
+          const chEl = document.createElement('span');
+          chEl.className = 'project-channel-name';
+          chEl.title = 'Channel: ' + job.channel_name;
+          chEl.textContent = job.channel_name;
+          metaEl.appendChild(dot);
+          metaEl.appendChild(chEl);
+        }
+      }
+
+      // Actions update (Cancel & Retry buttons)
+      const actionsEl = card.querySelector('.project-card-actions');
+      if (actionsEl) {
+        const canCancel = isRunning || isQueued;
+        const canRetry = isFailed || job.status === 'canceled' || job.status === 'cancelled';
+
+        let cancelBtn = actionsEl.querySelector('.btn-card-cancel');
+        if (canCancel && !cancelBtn) {
+          cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn btn-sm btn-card-cancel';
+          cancelBtn.title = 'Batalkan proses sesi ini';
+          cancelBtn.onclick = (e) => { e.stopPropagation(); cancelSession(job.id, cancelBtn); };
+          cancelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><span>Batalkan</span>';
+          actionsEl.insertBefore(cancelBtn, actionsEl.firstElementChild);
+        } else if (!canCancel && cancelBtn) {
+          cancelBtn.remove();
+        }
+
+        let retryBtn = actionsEl.querySelector('.btn-card-retry');
+        if (canRetry && !retryBtn) {
+          retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'btn btn-sm btn-card-retry';
+          retryBtn.title = 'Coba lagi proses sesi ini';
+          retryBtn.onclick = (e) => { e.stopPropagation(); retrySession(job.id, retryBtn); };
+          retryBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg><span>Coba lagi</span>';
+          const openBtn = actionsEl.querySelector('.btn-cockpit-open');
+          if (openBtn) {
+            actionsEl.insertBefore(retryBtn, openBtn);
+          } else {
+            actionsEl.appendChild(retryBtn);
+          }
+        } else if (!canRetry && retryBtn) {
+          retryBtn.remove();
+        }
+      }
+
       return true;
     }
 
@@ -1227,18 +2207,24 @@
       const container = document.getElementById('sessions-container');
       if (!container) return;
 
+      const isRunning = job.status === 'running' || job.status === 'processing';
+      const isQueued = job.status === 'queued';
+      const isFailed = job.status === 'failed' || job.status === 'error';
+      const isCanceled = job.status === 'canceled' || job.status === 'cancelled';
+      const canCancel = isRunning || isQueued;
+      const canRetry = isFailed || isCanceled;
+
       const card = document.createElement('article');
-      card.className = 'history-item project-card';
+      card.className = 'history-item project-card' + (isRunning ? ' is-running' : (isQueued ? ' is-queued' : (isFailed || isCanceled ? ' is-failed' : '')));
       card.id = 'session-card-' + job.id;
       const safeTitle = escapeHtmlAttr(job.source_name || job.id || '');
-      const searchKey = (job.source_name || job.id || '').toLowerCase();
+      const searchKey = ((job.source_name || '') + ' ' + (job.channel_name || '') + ' ' + (job.source_url || '') + ' ' + (job.id || '')).toLowerCase();
       card.setAttribute('data-search', searchKey);
       card.setAttribute('data-status', job.status || 'queued');
+      card.setAttribute('data-stage', job.stage || '');
+      card.setAttribute('data-progress', String(job.progress == null ? '' : job.progress));
       card.setAttribute('data-title', safeTitle);
 
-      const clipCount = typeof job.clip_count === 'number' ? job.clip_count : (job.total_clips || 0);
-      const renderedCount = typeof job.rendered_count === 'number' ? job.rendered_count : (job.rendered_clips || 0);
-      const pct = clipCount > 0 ? Math.round((renderedCount / clipCount) * 100) : 0;
       const shortId = (job.id || '').slice(0, 8);
       const sourceType = (job.source_type || 'VIDEO').toUpperCase();
 
@@ -1246,12 +2232,40 @@
         ? '<img src="' + escapeHtmlAttr(job.poster_url) + '" alt="Poster ' + safeTitle + '" class="project-poster-img" loading="lazy" onerror="this.style.display=\'none\'; if(this.nextElementSibling) this.nextElementSibling.style.display=\'flex\';" />'
         : '';
       const placeholderDisplay = job.poster_url ? 'none' : 'flex';
+      const liveOverlayMarkup = (isRunning && !job.poster_url)
+        ? '<div class="poster-live-overlay" aria-hidden="true"><span class="poster-radar-dot"></span><span>SEDANG PROSES</span></div>'
+        : '';
+
+      const cancelMarkup = canCancel
+        ? '<button type="button" class="btn btn-sm btn-card-cancel" onclick="event.stopPropagation(); cancelSession(\'' + job.id + '\', this)" title="Batalkan proses sesi ini">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true">' +
+              '<circle cx="12" cy="12" r="10"/>' +
+              '<line x1="15" y1="9" x2="9" y2="15"/>' +
+              '<line x1="9" y1="9" x2="15" y2="15"/>' +
+            '</svg>' +
+            '<span>Batalkan</span>' +
+          '</button>'
+        : '';
+
+      const retryMarkup = canRetry
+        ? '<button type="button" class="btn btn-sm btn-card-retry" onclick="event.stopPropagation(); retrySession(\'' + job.id + '\', this)" title="Coba lagi proses sesi ini">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
+              '<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>' +
+            '</svg>' +
+            '<span>Coba lagi</span>' +
+          '</button>'
+        : '';
+
+      const badgeMarkup = renderCardStatusBadgeHtml(job.status);
+      const meterClass = isRunning ? ' is-working' : (isQueued ? ' is-queued' : (isFailed || isCanceled ? ' is-failed' : ''));
+      const meterMarkup = renderCardStatsMeterHtml(job);
 
       card.innerHTML =
         '<div class="project-poster-wrap" onclick="toggleItemSelect(\'' + job.id + '\')">' +
           posterMarkup +
           '<div class="project-poster-placeholder" style="display:' + placeholderDisplay + ';">' +
             '<div class="darkroom-grid-overlay" aria-hidden="true"></div>' +
+            liveOverlayMarkup +
             '<div class="poster-slate-icon" aria-hidden="true">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
                 '<rect x="2" y="3" width="20" height="18" rx="2"/>' +
@@ -1272,7 +2286,7 @@
             '</label>' +
           '</div>' +
           '<div class="project-badge-wrap">' +
-            '<span class="pill pill-' + (job.status || 'queued') + ' status-pill-text">' + statusLabel(job.status) + '</span>' +
+            badgeMarkup +
           '</div>' +
         '</div>' +
         '<div class="project-card-body" onclick="toggleItemSelect(\'' + job.id + '\')">' +
@@ -1280,19 +2294,18 @@
             '<code class="mono project-id" title="Job ID: ' + job.id + '">#' + shortId + '</code>' +
             '<span class="meta-dot" aria-hidden="true">&bull;</span>' +
             '<span class="session-date mono-date" data-ts="' + (job.created_at || '') + '">memuat...</span>' +
+            '<span class="meta-dot" aria-hidden="true">&bull;</span>' +
+            '<span class="poster-source-type mono" style="position:static;padding:1px 6px;font-size:10px;">' + sourceType + '</span>' +
+            (job.channel_name ? '<span class="meta-dot" aria-hidden="true">&bull;</span><span class="project-channel-name" title="Channel: ' + escapeHtmlAttr(job.channel_name) + '">' + escapeHtml(job.channel_name) + '</span>' : '') +
           '</div>' +
-          '<h2 class="project-title" title="' + safeTitle + '">' + (job.source_name || job.id) + '</h2>' +
-          '<div class="project-stats-meter">' +
-            '<div class="project-clips-info">' +
-              '<span class="clips-label">Klip siap render</span>' +
-              '<span class="clips-ratio mono"><strong class="card-rendered-count">' + renderedCount + '</strong>/<span class="card-total-count">' + clipCount + '</span></span>' +
-            '</div>' +
-            '<div class="project-meter-bar" role="progressbar" aria-valuenow="' + renderedCount + '" aria-valuemin="0" aria-valuemax="' + clipCount + '">' +
-              '<div class="project-meter-fill" style="width:' + pct + '%;"></div>' +
-            '</div>' +
+          '<h2 class="project-title" title="' + safeTitle + '">' + escapeHtml(job.source_name || job.id) + '</h2>' +
+          '<div class="project-stats-meter' + meterClass + '">' +
+            meterMarkup +
           '</div>' +
         '</div>' +
         '<div class="project-card-actions" onclick="event.stopPropagation()">' +
+          cancelMarkup +
+          retryMarkup +
           '<a href="/jobs/' + job.id + '" class="btn btn-sm btn-cockpit-open">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
               '<path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>' +
@@ -1332,6 +2345,14 @@
         // 2. Patch or create job cards in library
         let hasChanges = false;
         jobs.forEach(job => {
+          if (job.status === 'canceled' || job.status === 'cancelled') {
+            const c = document.getElementById('session-card-' + job.id);
+            if (c) {
+              c.remove();
+              hasChanges = true;
+            }
+            return;
+          }
           const patched = patchJobCard(job);
           if (patched) {
             hasChanges = true;
@@ -1362,24 +2383,431 @@
     const fetchJobs = syncWorkspaceData;
     const syncWithApiJobs = syncWorkspaceData;
 
+    const PRESET_FONT_MAP = {
+      'default': 'Manrope',
+      'super_simple': 'Poppins',
+      'simple_boxy': 'Poppins',
+      'subtitles': 'Poppins',
+      'spoken': 'Poppins',
+      'they_are_spoken': 'Poppins',
+      'capcut': 'Montserrat',
+      'hormozi': 'Anton',
+      'cinematic': 'Montserrat',
+      'minimal': 'Inter',
+      'neon_badge': 'Montserrat',
+      'bangers_pop': 'Bangers',
+      'anton_tight': 'Anton',
+      'inter_clean': 'Inter',
+      'jakarta_punch': 'Plus Jakarta Sans',
+      'neon_outline': 'Montserrat',
+      'cinematic_gold': 'Montserrat'
+    };
+
+    function mapFontFamily(fontName, fallback) {
+      const f = (fontName || '').trim();
+      if (!f) return fallback || "'Manrope', sans-serif";
+      const lower = f.toLowerCase();
+      if (lower.includes('bangers')) return "'Bangers', cursive, sans-serif";
+      if (lower.includes('anton')) return "'Anton', sans-serif";
+      if (lower.includes('jakarta')) return "'Plus Jakarta Sans', sans-serif";
+      if (lower.includes('inter')) return "'Inter', sans-serif";
+      if (lower.includes('montserrat')) return "'Montserrat', sans-serif";
+      if (lower.includes('poppins')) return "'Poppins', sans-serif";
+      if (lower.includes('jetbrains')) return "'JetBrains Mono', monospace";
+      if (lower.includes('manrope')) return "'Manrope', sans-serif";
+      return fallback || ("'" + f + "', sans-serif");
+    }
+
+    const DEFAULT_PRESET_ITEMS = [
+      { id: 'default', name: 'Bawaan', style_overrides: { hook: { font_name: 'Manrope' }, subtitle: { font_name: 'Manrope' } } },
+      { id: 'super_simple', name: 'Super Simple', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#FFFFFF', outline_w: 5, outline_color: '#000000', text_transform: 'upper' } } },
+      { id: 'simple_boxy', name: 'Simple Boxy', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#0169EE', outline_w: 0, box: true, text_transform: 'upper' } } },
+      { id: 'subtitles', name: 'Subtitles', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#00E5FF', outline_w: 4, outline_color: '#000000', text_transform: 'upper' } } },
+      { id: 'spoken', name: 'Spoken Green', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#00FF88', outline_w: 5, outline_color: '#000000', text_transform: 'upper' } } },
+      { id: 'they_are_spoken', name: 'They Are Spoken', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#0169EE', outline_w: 0, text_transform: 'upper' } } },
+      { id: 'capcut', name: 'CapCut Modern', style_overrides: { hook: { font_name: 'Montserrat', box_color: '#141824@0.80', box_radius: 24, highlight_color: '#00FF66' }, subtitle: { font_name: 'Montserrat', highlight_color: '#00FF66' } } },
+      { id: 'hormozi', name: 'Alex Hormozi', style_overrides: { hook: { font_name: 'Anton', font_size: 84, highlight_color: '#FFE600', box_color: '#0A0A0A@0.92', box_radius: 16, stroke_w: 3, stroke_color: '#000000' }, subtitle: { font_name: 'Anton', font_size: 76, highlight_color: '#FFE600' } } },
+      { id: 'cinematic', name: 'Cinematic', style_overrides: { hook: { font_name: 'Montserrat', font_size: 76, highlight_color: '#F5C518', box_color: '#080C14@0.88', box_radius: 6, letter_spacing: 2 }, subtitle: { font_name: 'Montserrat', font_size: 72, highlight_color: '#F5C518' } } },
+      { id: 'minimal', name: 'Minimal', style_overrides: { hook: { font_name: 'Inter', font_size: 84, highlight_color: '#FFFFFF', box: false }, subtitle: { font_name: 'Inter', highlight_color: '#FFFFFF' } } },
+      { id: 'neon_badge', name: 'Cyber Neon', style_overrides: { hook: { font_name: 'Montserrat', highlight_color: '#00E5FF', box_color: '#050814@0.92', box_radius: 20 }, subtitle: { font_name: 'Montserrat', highlight_color: '#00E5FF' } } },
+      { id: 'bangers_pop', name: 'Bangers Pop', style_overrides: { hook: { font_name: 'Bangers', font_size: 98, highlight_color: '#FF3CAC', stroke_w: 4, stroke_color: '#000000', box: false, letter_spacing: 1, rotate: -3 }, subtitle: { font_name: 'Bangers', font_size: 88, highlight_color: '#FF3CAC', outline_w: 6, outline_color: '#000000', text_transform: 'upper' } } },
+      { id: 'anton_tight', name: 'Anton Tight', style_overrides: { hook: { font_name: 'Anton', font_size: 94, highlight_color: '#FFD400', box_color: '#101010@0.90', box_radius: 4, stroke_w: 0 }, subtitle: { font_name: 'Anton', font_size: 82, highlight_color: '#FFD400', outline_w: 0, box: true, box_color: '#000000@0.78', text_transform: 'upper' } } },
+      { id: 'inter_clean', name: 'Inter Clean', style_overrides: { hook: { font_name: 'Inter', font_size: 68, font_color: '#111111', highlight_color: '#3B82F6', box: true, box_color: '#FFFFFF@0.95', box_radius: 10 }, subtitle: { font_name: 'Inter', font_size: 70, highlight_color: '#3B82F6', outline_w: 4, outline_color: '#0A0A0A' } } },
+      { id: 'jakarta_punch', name: 'Jakarta Punch', style_overrides: { hook: { font_name: 'Plus Jakarta Sans', font_size: 88, highlight_color: '#FF6B2C', box_color: '#1A0A00@0.85', box_radius: 22, stroke_w: 2, stroke_color: '#000000' }, subtitle: { font_name: 'Plus Jakarta Sans', font_size: 78, highlight_color: '#FF6B2C', outline_w: 4, outline_color: '#000000', text_transform: 'upper' } } },
+      { id: 'neon_outline', name: 'Neon Outline', style_overrides: { hook: { font_name: 'Montserrat', font_size: 82, highlight_color: '#C77DFF', box: false, stroke_w: 5, stroke_color: '#00E5FF', letter_spacing: 2 }, subtitle: { font_name: 'Montserrat', font_size: 84, highlight_color: '#C77DFF', outline_w: 7, outline_color: '#00E5FF', text_transform: 'upper' } } },
+      { id: 'cinematic_gold', name: 'Cinematic Gold', style_overrides: { hook: { font_name: 'Montserrat', font_size: 74, highlight_color: '#D4AF37', box: true, box_color: '#05070D@0.90', box_radius: 2, stroke_w: 2, stroke_color: '#000000', letter_spacing: 3 }, subtitle: { font_name: 'Montserrat', font_size: 72, highlight_color: '#D4AF37', outline_w: 3, outline_color: '#0B0B0B' } } }
+    ];
+
+    const PRESET_META_MAP = {
+      'default': { name: 'Bawaan', tag: 'Standar Dinamis' },
+      'super_simple': { name: 'Super Simple', tag: 'Clean Outline' },
+      'simple_boxy': { name: 'Simple Boxy', tag: 'Blue Box' },
+      'subtitles': { name: 'Subtitles', tag: 'Cyan Outline' },
+      'spoken': { name: 'Spoken Green', tag: 'Hijau Neon' },
+      'they_are_spoken': { name: 'They Are Spoken', tag: 'Biru Modern' },
+      'capcut': { name: 'CapCut Modern', tag: 'Dark Navy' },
+      'hormozi': { name: 'Alex Hormozi', tag: 'Kuning Viral' },
+      'cinematic': { name: 'Cinematic', tag: 'Gold Emas' },
+      'minimal': { name: 'Minimal', tag: 'Tanpa Kotak' },
+      'neon_badge': { name: 'Cyber Neon', tag: 'Cyber Cyan' },
+      'bangers_pop': { name: 'Bangers Pop', tag: 'Comic Pink' },
+      'anton_tight': { name: 'Anton Tight', tag: 'Bold Yellow' },
+      'inter_clean': { name: 'Inter Clean', tag: 'Clean White' },
+      'jakarta_punch': { name: 'Jakarta Punch', tag: 'Orange Punch' },
+      'neon_outline': { name: 'Neon Outline', tag: 'Purple Cyan' },
+      'cinematic_gold': { name: 'Cinematic Gold', tag: 'Gold Luxury' }
+    };
+
+    function parseBoxColorToRgba(val, fallback) {
+      if (!val) return fallback || 'rgba(0,0,0,0.55)';
+      if (typeof val === 'string' && val.includes('@')) {
+        const parts = val.split('@');
+        const hex = parts[0].replace('#', '');
+        const op = parseFloat(parts[1]);
+        if (hex.length === 6) {
+          const r = parseInt(hex.substring(0, 2), 16);
+          const g = parseInt(hex.substring(2, 4), 16);
+          const b = parseInt(hex.substring(4, 6), 16);
+          const alpha = isNaN(op) ? 1 : op;
+          return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+        }
+      }
+      return val;
+    }
+
+    function selectPreset(presetId) {
+      const pId = presetId || 'default';
+      const hiddenInput = document.getElementById('preset_id');
+      if (hiddenInput) {
+        hiddenInput.value = pId;
+      }
+      let selectedName = '';
+      const cards = document.querySelectorAll('.preset-card');
+      cards.forEach(c => {
+        const isMatch = c.getAttribute('data-preset') === pId;
+        c.classList.toggle('active', isMatch);
+        c.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+        if (isMatch) {
+          selectedName = c.getAttribute('data-preset-name') || '';
+        }
+      });
+      const nameEl = document.getElementById('preset-selected-name');
+      if (nameEl) {
+        if (!selectedName) {
+          const matchMeta = (typeof PRESET_META_MAP !== 'undefined' && PRESET_META_MAP[pId]);
+          selectedName = (pId === 'default') ? 'Bawaan' : (matchMeta ? matchMeta.name : pId);
+        }
+        nameEl.textContent = selectedName;
+      }
+      if (typeof closePresetPopover === 'function') {
+        setTimeout(closePresetPopover, 150);
+      }
+    }
+
+    function togglePresetPopover(e) {
+      if (e) e.stopPropagation();
+      const panel = document.getElementById('preset-popover-panel');
+      const trigger = document.getElementById('preset-pill-trigger');
+      if (!panel) return;
+      const isHidden = panel.style.display === 'none' || !panel.style.display;
+      if (isHidden) {
+        panel.style.display = 'block';
+        if (trigger) {
+          trigger.setAttribute('aria-expanded', 'true');
+          trigger.classList.add('is-open');
+        }
+        const activeCard = panel.querySelector('.preset-card.active') || panel.querySelector('.preset-card');
+        if (activeCard) setTimeout(() => activeCard.focus(), 50);
+      } else {
+        closePresetPopover();
+      }
+    }
+
+    function closePresetPopover() {
+      const panel = document.getElementById('preset-popover-panel');
+      const trigger = document.getElementById('preset-pill-trigger');
+      if (panel) panel.style.display = 'none';
+      if (trigger) {
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.classList.remove('is-open');
+      }
+    }
+
+    // Dismiss popovers on outside click
+    document.addEventListener('click', (e) => {
+      const container = document.getElementById('preset-popover-container');
+      if (container && !container.contains(e.target)) {
+        closePresetPopover();
+      }
+      const channelWrap = document.getElementById('channel-switcher-wrap');
+      if (channelWrap && !channelWrap.contains(e.target)) {
+        if (typeof closeChannelMenu === 'function') closeChannelMenu();
+      }
+    });
+
+    // Dismiss popovers or modal on Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const delModal = document.getElementById('delete-session-modal');
+        if (delModal && delModal.classList.contains('open')) {
+          closeDeleteModal();
+          return;
+        }
+        const channelMenu = document.getElementById('channel-dropdown-menu');
+        if (channelMenu && channelMenu.style.display !== 'none') {
+          if (typeof closeChannelMenu === 'function') closeChannelMenu();
+          const trigger = document.getElementById('channel-selector-btn');
+          if (trigger) trigger.focus();
+          return;
+        }
+        const panel = document.getElementById('preset-popover-panel');
+        if (panel && panel.style.display !== 'none') {
+          closePresetPopover();
+          const trigger = document.getElementById('preset-pill-trigger');
+          if (trigger) trigger.focus();
+        }
+      }
+    });
+
+    function handlePresetKeydown(e, cardEl) {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        const pid = cardEl.getAttribute('data-preset');
+        if (pid) selectPreset(pid);
+        return;
+      }
+      const gallery = cardEl.parentElement;
+      if (!gallery) return;
+      const cards = Array.from(gallery.querySelectorAll('.preset-card'));
+      const idx = cards.indexOf(cardEl);
+      if (idx === -1) return;
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const next = cards[idx + 1];
+        if (next) {
+          next.focus();
+          const pid = next.getAttribute('data-preset');
+          if (pid) selectPreset(pid);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prev = cards[idx - 1];
+        if (prev) {
+          prev.focus();
+          const pid = prev.getAttribute('data-preset');
+          if (pid) selectPreset(pid);
+        }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        let cols = 0;
+        const firstTop = cards[0].offsetTop;
+        for (let i = 0; i < cards.length; i++) {
+          if (cards[i].offsetTop === firstTop) cols++;
+          else break;
+        }
+        const step = (cols > 1 && cards.length > cols) ? cols : 1;
+        const target = cards[idx + step] || cards[idx + 1];
+        if (target) {
+          target.focus();
+          const pid = target.getAttribute('data-preset');
+          if (pid) selectPreset(pid);
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        let cols = 0;
+        const firstTop = cards[0].offsetTop;
+        for (let i = 0; i < cards.length; i++) {
+          if (cards[i].offsetTop === firstTop) cols++;
+          else break;
+        }
+        const step = (cols > 1 && cards.length > cols) ? cols : 1;
+        const target = cards[idx - step] || cards[idx - 1];
+        if (target) {
+          target.focus();
+          const pid = target.getAttribute('data-preset');
+          if (pid) selectPreset(pid);
+        }
+      }
+    }
+
+    function renderPresetCards(presetsList, activeId) {
+      const gallery = document.getElementById('preset-gallery');
+      if (!gallery) return;
+
+      const currentActive = activeId || (document.getElementById('preset_id') ? document.getElementById('preset_id').value : 'default') || 'default';
+
+      let items = [];
+      if (Array.isArray(presetsList) && presetsList.length > 0) {
+        if (!presetsList.some(p => p && p.id === 'default')) {
+          items.push({ id: 'default', name: 'Bawaan', style_overrides: {} });
+        }
+        presetsList.forEach(p => {
+          if (p && p.id) {
+            if (p.id === 'default') {
+              if (!items.some(x => x.id === 'default')) items.push(p);
+            } else {
+              items.push(p);
+            }
+          }
+        });
+      } else {
+        items = DEFAULT_PRESET_ITEMS;
+      }
+
+      const DEF_HOOK = {
+        font_size: 64, font_color: '#FFFFFF', highlight_color: '#00FF66',
+        box: true, box_color: '#000000@0.55', box_radius: 18, stroke_w: 0,
+        stroke_color: '#000000', letter_spacing: 0
+      };
+      const DEF_SUB = {
+        font_size: 74, font_color: '#FFFFFF', highlight_color: '#00FF66',
+        outline_w: 0, outline_color: '#000000', box: false
+      };
+
+      let html = '';
+      items.forEach(preset => {
+        const id = preset.id;
+        const ovr = preset.style_overrides || {};
+        const hO = ovr.hook || {};
+        const sO = ovr.subtitle || {};
+
+        const meta = PRESET_META_MAP[id] || { name: preset.name || id, tag: 'Gaya Klip' };
+        const displayName = meta.name;
+        const tag = meta.tag;
+        const isSelected = id === currentActive;
+        const fullPresetName = (id === 'default') ? 'Bawaan' : (preset.name || displayName);
+
+        const hookFontName = hO.font_name || PRESET_FONT_MAP[id] || 'Manrope';
+        const subFontName = sO.font_name || PRESET_FONT_MAP[id] || 'Manrope';
+        const hookFontFamily = mapFontFamily(hookFontName, "'Manrope', sans-serif");
+        const subFontFamily = mapFontFamily(subFontName, "'Manrope', sans-serif");
+
+        // Compute hook styles
+        const hookFs = Math.round(((hO.font_size || DEF_HOOK.font_size) / 64) * 9.5 * 10) / 10;
+        const hookColor = hO.font_color || DEF_HOOK.font_color;
+        const hookHl = hO.highlight_color || DEF_HOOK.highlight_color;
+        const hookHasBox = hO.box !== undefined ? hO.box : DEF_HOOK.box;
+        const hookBoxColor = parseBoxColorToRgba(hO.box_color || DEF_HOOK.box_color, 'rgba(0,0,0,0.55)');
+        const hookRadius = Math.round((hO.box_radius !== undefined ? hO.box_radius : DEF_HOOK.box_radius) * 0.28);
+        const hookStrokeW = hO.stroke_w || 0;
+        const hookStrokeColor = hO.stroke_color || '#000000';
+        const hookLs = hO.letter_spacing ? (hO.letter_spacing * 0.4) + 'px' : 'normal';
+        const hookTransform = hO.text_transform ? ('text-transform:' + hO.text_transform + ';') : '';
+        const hookRotate = hO.rotate ? ('transform:rotate(' + hO.rotate + 'deg);') : '';
+
+        let hookBoxCss = 'font-family:' + hookFontFamily + ';font-size:' + hookFs + 'px;color:' + hookColor + ';letter-spacing:' + hookLs + ';' + hookTransform + hookRotate;
+        if (hookHasBox) {
+          hookBoxCss += 'background:' + hookBoxColor + ';border-radius:' + hookRadius + 'px;';
+          if (id === 'neon_badge') {
+            hookBoxCss += 'border:1px solid rgba(0,229,255,0.4);box-shadow:0 0 6px rgba(0,229,255,0.25);';
+          } else {
+            hookBoxCss += 'border:1px solid rgba(255,255,255,0.08);';
+          }
+        } else {
+          hookBoxCss += 'background:transparent;border:none;';
+        }
+
+        let hookTextStrokeCss = '';
+        if (hookStrokeW > 0) {
+          hookTextStrokeCss = '-webkit-text-stroke:0.5px ' + hookStrokeColor + ';text-shadow:-1px -1px 0 ' + hookStrokeColor + ',1px -1px 0 ' + hookStrokeColor + ',-1px 1px 0 ' + hookStrokeColor + ',1px 1px 0 ' + hookStrokeColor + ';';
+        }
+        if (id === 'hormozi' || id === 'anton_tight') {
+          hookBoxCss += 'font-weight:900;';
+        } else if (id === 'bangers_pop') {
+          hookBoxCss += 'font-weight:400;';
+        } else {
+          hookBoxCss += 'font-weight:800;';
+        }
+
+        // Compute subtitle styles
+        const subFs = Math.round(((sO.font_size || DEF_SUB.font_size) / 74) * 9 * 10) / 10;
+        const subColor = sO.font_color || DEF_SUB.font_color;
+        const subHl = sO.highlight_color || DEF_SUB.highlight_color;
+        const subHasBox = sO.box !== undefined ? sO.box : DEF_SUB.box;
+        const subOutlineW = sO.outline_w !== undefined ? sO.outline_w : DEF_SUB.outline_w;
+        const subOutlineColor = sO.outline_color || DEF_SUB.outline_color;
+        const subTransform = sO.text_transform ? ('text-transform:' + sO.text_transform + ';') : '';
+        const subBoxCss = 'font-family:' + subFontFamily + ';font-size:' + subFs + 'px;' + subTransform;
+
+        let subSampleHtml = '';
+        if (subHasBox) {
+          const sBoxBg = parseBoxColorToRgba(sO.box_color || '#000000@0.75', 'rgba(0,0,0,0.75)');
+          subSampleHtml = '<span style="background:' + sBoxBg + ';color:' + subColor + ';padding:1px 4px;border-radius:3px;">INI </span>' +
+            '<span style="background:' + subHl + ';color:#FFFFFF;padding:1px 5px;border-radius:3px;font-weight:800;">BALIKNYA</span>';
+        } else {
+          let shadowCss = '';
+          if (subOutlineW > 0) {
+            shadowCss = 'text-shadow:-1px -1px 0 ' + subOutlineColor + ',1px -1px 0 ' + subOutlineColor + ',-1px 1px 0 ' + subOutlineColor + ',1px 1px 0 ' + subOutlineColor + ';';
+          }
+          subSampleHtml = '<span style="color:' + subColor + ';' + shadowCss + '">INI </span>' +
+            '<span style="color:' + subHl + ';' + shadowCss + 'font-weight:800;">BALIKNYA</span>';
+        }
+
+        html += '<button type="button" class="preset-card' + (isSelected ? ' active' : '') + '" ' +
+          'id="preset-card-' + id + '" ' +
+          'data-preset="' + id + '" ' +
+          'data-preset-name="' + escapeHtml(fullPresetName) + '" ' +
+          'role="button" ' +
+          'tabindex="0" ' +
+          'aria-pressed="' + (isSelected ? 'true' : 'false') + '" ' +
+          'onclick="selectPreset(\'' + id + '\')" ' +
+          'onkeydown="handlePresetKeydown(event, this)">' +
+          '<div class="preset-preview-canvas">' +
+            '<span class="preset-frame-badge" aria-hidden="true">9:16</span>' +
+            '<div class="preset-sample-hook-box" style="' + hookBoxCss + '">' +
+              '<span style="' + hookTextStrokeCss + '">UANG LO </span>' +
+              '<span style="color:' + hookHl + ';' + hookTextStrokeCss + '">80%</span>' +
+            '</div>' +
+            '<div class="preset-sample-sub-box" style="' + subBoxCss + '">' +
+              subSampleHtml +
+            '</div>' +
+          '</div>' +
+          '<div class="preset-card-meta">' +
+            '<div class="preset-card-text">' +
+              '<div class="preset-card-name" title="' + escapeHtml(preset.name || id) + '">' + escapeHtml(displayName) + '</div>' +
+              '<div class="preset-card-tag">' + escapeHtml(tag) + '</div>' +
+            '</div>' +
+            '<div class="preset-check-ico" aria-hidden="true">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="11" height="11"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+            '</div>' +
+          '</div>' +
+        '</button>';
+      });
+
+      gallery.innerHTML = html;
+      selectPreset(currentActive);
+      if (!gallery.__wheelBound) {
+        gallery.__wheelBound = true;
+        gallery.addEventListener('wheel', (e) => {
+          if (gallery.scrollWidth > gallery.clientWidth && gallery.scrollHeight <= gallery.clientHeight + 4) {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) {
+              gallery.scrollLeft += e.deltaY;
+              e.preventDefault();
+            }
+          }
+        }, { passive: false });
+      }
+    }
+
     async function loadPresetsAndCampaigns() {
       try {
         const pRes = await fetch('/api/presets');
         if (pRes.ok) {
-          const presets = await pRes.json();
-          const pSelect = document.getElementById('preset_id');
-          if (pSelect && presets && presets.length > 0) {
-            const curVal = pSelect.value;
-            pSelect.innerHTML = '<option value="default">Preset: Default</option>';
-            presets.forEach(p => {
-              if (p.id !== 'default') {
-                const opt = document.createElement('option');
-                opt.value = p.id;
-                opt.textContent = p.name || p.id;
-                if (p.id === curVal) opt.selected = true;
-                pSelect.appendChild(opt);
+          const apiPresets = await pRes.json();
+          const pInput = document.getElementById('preset_id');
+          const curVal = (pInput && pInput.value) ? pInput.value : 'default';
+          if (apiPresets && apiPresets.length > 0) {
+            const mergedMap = new Map();
+            DEFAULT_PRESET_ITEMS.forEach(p => mergedMap.set(p.id, p));
+            apiPresets.forEach(p => {
+              if (p && p.id && mergedMap.has(p.id)) {
+                mergedMap.set(p.id, Object.assign({}, mergedMap.get(p.id), p));
+              } else if (p && p.id) {
+                mergedMap.set(p.id, p);
               }
             });
+            renderPresetCards(Array.from(mergedMap.values()), curVal);
           }
         }
       } catch (e) {}
@@ -1389,7 +2817,7 @@
         if (cRes.ok) {
           const campaigns = await cRes.json();
           const cSelect = document.getElementById('campaign_id');
-          if (cSelect && campaigns && campaigns.length > 0) {
+          if (cSelect && cSelect.tagName === 'SELECT' && campaigns && campaigns.length > 0) {
             cSelect.innerHTML = '<option value="none">Tanpa Campaign</option>';
             campaigns.forEach(c => {
               const opt = document.createElement('option');
@@ -1443,19 +2871,20 @@
               '<span class="sys-label">LLM</span>',
               '<span class="sys-val">' + esc(llmModel) + '</span>',
             '</span>',
+            '<span class="sys-chip-sep" aria-hidden="true">&bull;</span>',
             '<span class="sys-chip" title="Model Whisper: ' + esc(whisper.model || '-') + '">',
               '<span class="sys-dot sys-dot-green" aria-hidden="true"></span>',
               '<span class="sys-label">Whisper</span>',
               '<span class="sys-val">' + esc(whisper.model || '-') + '</span>',
             '</span>',
-          '</div>',
-          '<div class="sys-chip-row">',
+            '<span class="sys-chip-sep" aria-hidden="true">&bull;</span>',
             '<span class="sys-chip" title="Antrean: ' + queued + ' menunggu, ' + running + ' berjalan">',
               '<span class="sys-dot ' + queueDotCls + '" aria-hidden="true"></span>',
               '<span class="sys-label">Antrean</span>',
               '<span class="sys-val">' + queued + '/' + running + '</span>',
             '</span>',
-            '<span class="sys-chip" title="Sisa ruang disk">',
+            '<span class="sys-chip-sep" aria-hidden="true">&bull;</span>',
+            '<span class="sys-chip" title="Sisa ruang disk: ' + freeGb + ' GB">',
               '<span class="sys-dot sys-dot-green" aria-hidden="true"></span>',
               '<span class="sys-label">Disk</span>',
               '<span class="sys-val">' + freeGb + ' GB</span>',
@@ -1512,12 +2941,567 @@
       schedulePoll();
     }
 
+    // --- Channel Bookmarks State & Methods ---
+    let bookmarkedChannels = {{ (channels or [])|tojson if channels is defined else [] }};
+    let activeChannelId = bookmarkedChannels.length > 0 ? bookmarkedChannels[0].id : null;
+
+    function renderChannelsUi() {
+      const container = document.getElementById('channels-content');
+      const countEl = document.getElementById('channels-count');
+      const countBadge = document.getElementById('channels-count-badge');
+      if (!container) return;
+
+      if (countEl) countEl.textContent = bookmarkedChannels.length;
+      if (countBadge) countBadge.style.display = bookmarkedChannels.length > 0 ? 'inline-flex' : 'none';
+
+      if (!bookmarkedChannels || bookmarkedChannels.length === 0) {
+        container.innerHTML = `
+          <div class="channels-empty-box">
+            <div class="channels-empty-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="32" height="32">
+                <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/>
+                <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/>
+              </svg>
+            </div>
+            <p class="channels-empty-title">Belum ada channel yang dipantau</p>
+            <p class="channels-empty-desc">Tambahkan channel YouTube favoritmu untuk melihat video terbarunya di sini dan buat klip otomatis tanpa repot copy-paste link lagi.</p>
+            <div class="channels-suggestions">
+              <span class="suggestion-label" style="font-size: 11px; color: var(--text-3); margin-right: 4px;">Contoh:</span>
+              <button type="button" class="suggestion-chip" onclick="quickAddSuggestedChannel('@AlexHormozi')">@AlexHormozi</button>
+              <button type="button" class="suggestion-chip" onclick="quickAddSuggestedChannel('@MrBeast')">@MrBeast</button>
+              <button type="button" class="suggestion-chip" onclick="quickAddSuggestedChannel('@AliAbdaal')">@AliAbdaal</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (!activeChannelId || !bookmarkedChannels.some(c => c.id === activeChannelId)) {
+        activeChannelId = bookmarkedChannels[0].id;
+      }
+      const activeChannel = bookmarkedChannels.find(c => c.id === activeChannelId) || bookmarkedChannels[0];
+
+      const dropdownItemsHtml = bookmarkedChannels.map(ch => {
+        const isActive = ch.id === activeChannel.id;
+        const safeTitle = escapeHtml(ch.title || 'Channel');
+        const safeAttrTitle = escapeHtmlAttr(ch.title || 'Channel');
+        const vCount = (ch.videos || []).length;
+        const avatarImg = ch.avatar
+          ? `<img src="${escapeHtmlAttr(ch.avatar)}" class="channel-dropdown-avatar" alt="${safeAttrTitle}" onerror="this.style.display='none'" />`
+          : `<div class="channel-dropdown-avatar" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent);background:var(--bg-elevated);">&#9658;</div>`;
+        return `
+          <div
+            class="channel-dropdown-item${isActive ? ' is-active' : ''}"
+            onclick="selectChannelTab('${escapeHtmlAttr(ch.id)}')"
+            role="option"
+            aria-selected="${isActive ? 'true' : 'false'}"
+            tabindex="0"
+            onkeydown="if(event.key==='Enter'||event.key===' '){selectChannelTab('${escapeHtmlAttr(ch.id)}');event.preventDefault();}"
+          >
+            <div class="channel-dropdown-item-left">
+              ${avatarImg}
+              <div class="channel-dropdown-item-info">
+                <div class="channel-dropdown-item-name" title="${safeAttrTitle}">${safeTitle}</div>
+                <div class="channel-dropdown-item-meta">${vCount} video terbaru</div>
+              </div>
+            </div>
+            <div class="channel-dropdown-item-right">
+              ${isActive ? `
+                <span class="channel-item-active-badge">
+                  <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Aktif</span>
+                </span>
+              ` : ''}
+              <button
+                type="button"
+                class="channel-item-del-btn"
+                title="Hapus kanal dari pantauan"
+                aria-label="Hapus ${safeAttrTitle}"
+                onclick="event.stopPropagation(); deleteChannelBookmark('${escapeHtmlAttr(ch.id)}', '${safeAttrTitle}')"
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const videos = activeChannel.videos || [];
+      let videosHtml = '';
+      if (videos.length === 0) {
+        videosHtml = `<div style="grid-column: 1 / -1; padding: var(--sp-4); text-align: center; color: var(--text-3); font-size: 13px;">Belum ada video terdeteksi dari channel ini. Klik tombol Segarkan untuk cek ulang.</div>`;
+      } else {
+        const safeChannelName = escapeHtml(activeChannel.title || 'YouTube');
+        const safeAttrChannelName = escapeHtmlAttr(activeChannel.title || 'YouTube');
+        videosHtml = videos.map(v => {
+          const safeTitle = escapeHtml(v.title || 'Video');
+          const safeAttrTitle = escapeHtmlAttr(v.title || 'Video');
+          const safeUrl = escapeHtmlAttr(v.url || '');
+          const safeThumb = escapeHtmlAttr(v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`);
+          const durBadge = v.duration_str ? `<span class="channel-video-duration">${escapeHtml(v.duration_str)}</span>` : '';
+          return `
+            <div class="channel-video-card" onclick="loadVideoIntoIngest('${safeUrl}', '${safeAttrTitle}')" title="Klik untuk muat link ke input bar">
+              <div class="channel-video-thumb-wrap">
+                <img src="${safeThumb}" class="channel-video-thumb-img" alt="${safeAttrTitle}" loading="lazy" onerror="this.src='https://i.ytimg.com/vi/${v.id}/hqdefault.jpg';" />
+                ${durBadge}
+              </div>
+              <div class="channel-video-info">
+                <h3 class="channel-video-title" title="${safeAttrTitle}">${safeTitle}</h3>
+                <div class="channel-video-channel" title="${safeAttrChannelName}">
+                  <span class="channel-video-channel-name">${safeChannelName}</span>
+                  <svg class="channel-verified-badge" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" title="Terverifikasi"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm-1.9 14.7l-4.4-4.4 1.4-1.4 3 3 7.6-7.6 1.4 1.4-9 9z"/></svg>
+                </div>
+                <div class="channel-video-meta-row">
+                  <div class="channel-video-actions">
+                    <button type="button" class="btn-generate-video" onclick="event.stopPropagation(); quickCreateFromChannelVideo('${safeUrl}', '${safeAttrTitle}', this)" title="1-Klik Buat Klip Otomatis">
+                      <span aria-hidden="true">&#9889;</span> <span>Buat Klip</span>
+                    </button>
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn-video-link" onclick="event.stopPropagation();" title="Buka di YouTube">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const activeAvatar = activeChannel.avatar
+        ? `<img src="${escapeHtmlAttr(activeChannel.avatar)}" class="channel-avatar-lg" alt="${escapeHtmlAttr(activeChannel.title || '')}" onerror="this.style.display='none'" />`
+        : `<div class="channel-avatar-lg" style="display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent);background:var(--bg-elevated);">&#9658;</div>`;
+      const safeChannelName = escapeHtml(activeChannel.title || 'YouTube');
+      const safeAttrChannelName = escapeHtmlAttr(activeChannel.title || 'YouTube');
+
+      container.innerHTML = `
+        <div class="channel-switcher-wrap" id="channel-switcher-wrap">
+          <div class="channel-active-header">
+            <button
+              type="button"
+              class="channel-selector-btn"
+              id="channel-selector-btn"
+              onclick="toggleChannelMenu(event)"
+              aria-expanded="false"
+              aria-haspopup="listbox"
+              title="Beralih kanal pantauan (Klik untuk pilih kanal lain)"
+            >
+              ${activeAvatar}
+              <div class="channel-selector-info">
+                <div class="channel-selector-eyebrow">
+                  <span class="channel-selector-pill">Kanal Aktif</span>
+                  <span class="channel-selector-count">${bookmarkedChannels.length} kanal</span>
+                </div>
+                <div class="channel-selector-title-row">
+                  <h3 class="channel-meta-title" title="${safeAttrChannelName}">${safeChannelName}</h3>
+                  <svg class="channel-selector-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </div>
+                <span class="channel-meta-sub">${videos.length} video terbaru &bull; Ganti kanal &#9662;</span>
+              </div>
+            </button>
+            <div class="channel-active-actions">
+              <button type="button" class="channel-action-btn" onclick="refreshChannel('${escapeHtmlAttr(activeChannel.id)}', this)" title="Perbarui video terbaru">
+                <span>&#8635; Segarkan</span>
+              </button>
+              <a href="${escapeHtmlAttr(activeChannel.url || '#')}" target="_blank" rel="noopener noreferrer" class="channel-action-btn" title="Buka channel di YouTube">
+                <span>YouTube &#8599;</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Vertical Channel Dropdown Popover Menu (No Horizontal Scroll) -->
+          <div class="channel-dropdown-menu" id="channel-dropdown-menu" style="display: none;" role="listbox" aria-label="Daftar kanal pantauan">
+            <div class="channel-dropdown-head">
+              <div class="channel-dropdown-title-wrap">
+                <span class="channel-dropdown-title">Kanal Pantauan</span>
+                <span class="channel-dropdown-badge">${bookmarkedChannels.length} Dipantau</span>
+              </div>
+              <button type="button" class="channel-dropdown-close" onclick="closeChannelMenu()" aria-label="Tutup menu kanal">&times;</button>
+            </div>
+            <div class="channel-dropdown-list">
+              ${dropdownItemsHtml}
+            </div>
+            <div class="channel-dropdown-footer">
+              <button type="button" class="channel-dropdown-add-btn" onclick="focusChannelSearchInput()">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Tambah kanal pantauan baru</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="channel-video-grid">
+          ${videosHtml}
+        </div>
+      `;
+    }
+
+    function toggleChannelMenu(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById('channel-dropdown-menu');
+      const btn = document.getElementById('channel-selector-btn');
+      if (!menu) return;
+      const isHidden = menu.style.display === 'none' || !menu.style.display;
+      if (isHidden) {
+        menu.style.display = 'block';
+        if (btn) {
+          btn.setAttribute('aria-expanded', 'true');
+          btn.classList.add('is-open');
+        }
+        const activeItem = menu.querySelector('.channel-dropdown-item.is-active') || menu.querySelector('.channel-dropdown-item');
+        if (activeItem) setTimeout(() => activeItem.focus(), 40);
+      } else {
+        closeChannelMenu();
+      }
+    }
+
+    function closeChannelMenu() {
+      const menu = document.getElementById('channel-dropdown-menu');
+      const btn = document.getElementById('channel-selector-btn');
+      if (menu) menu.style.display = 'none';
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('is-open');
+      }
+    }
+
+    function focusChannelSearchInput() {
+      closeChannelMenu();
+      const input = document.getElementById('channel-add-input');
+      if (input) {
+        input.focus();
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function selectChannelTab(channelId) {
+      activeChannelId = channelId;
+      closeChannelMenu();
+      renderChannelsUi();
+      const grid = document.querySelector('.channel-video-grid');
+      if (grid) grid.scrollTop = 0;
+    }
+
+    let channelSearchDebounce = null;
+
+    function onChannelSearchInput() {
+      const input = document.getElementById('channel-add-input');
+      const clearBtn = document.getElementById('channel-search-clear');
+      const btnLabel = document.getElementById('btn-add-channel-label');
+      const val = input ? input.value.trim() : '';
+
+      if (clearBtn) {
+        clearBtn.style.display = val ? 'flex' : 'none';
+      }
+
+      const isDirect = val.startsWith('http://') || val.startsWith('https://') || (val.startsWith('@') && !val.includes(' ')) || (val.startsWith('UC') && val.length === 24 && !val.includes(' '));
+      if (btnLabel) {
+        btnLabel.textContent = isDirect ? '+ Pantau' : 'Cari';
+      }
+
+      if (!val) {
+        closeChannelSearchDropdown();
+        return;
+      }
+
+      if (!isDirect && val.length >= 3) {
+        if (channelSearchDebounce) clearTimeout(channelSearchDebounce);
+        channelSearchDebounce = setTimeout(() => {
+          executeChannelSearch(val);
+        }, 400);
+      }
+    }
+
+    function handleChannelSearchKeydown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        handleChannelAddOrSearch();
+      } else if (event.key === 'Escape') {
+        closeChannelSearchDropdown();
+      }
+    }
+
+    function clearChannelSearch() {
+      const input = document.getElementById('channel-add-input');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+      onChannelSearchInput();
+    }
+
+    function closeChannelSearchDropdown() {
+      const dropdown = document.getElementById('channel-search-dropdown');
+      if (dropdown) dropdown.style.display = 'none';
+    }
+
+    async function handleChannelAddOrSearch() {
+      const input = document.getElementById('channel-add-input');
+      const val = input ? input.value.trim() : '';
+      if (!val) {
+        showToast('Ketik nama channel atau tempel link YouTube terlebih dahulu.', 'warn');
+        if (input) input.focus();
+        return;
+      }
+
+      const isDirect = val.startsWith('http://') || val.startsWith('https://') || (val.startsWith('@') && !val.includes(' ')) || (val.startsWith('UC') && val.length === 24 && !val.includes(' '));
+
+      if (isDirect) {
+        closeChannelSearchDropdown();
+        addChannelBookmark(val);
+      } else {
+        await executeChannelSearch(val);
+      }
+    }
+
+    async function executeChannelSearch(query) {
+      const q = (query || '').trim();
+      if (!q) return;
+
+      const dropdown = document.getElementById('channel-search-dropdown');
+      const list = document.getElementById('channel-search-results-list');
+      const btn = document.getElementById('btn-add-channel');
+      const btnLabel = document.getElementById('btn-add-channel-label');
+
+      if (dropdown) dropdown.style.display = 'block';
+      if (list) {
+        list.innerHTML = `
+          <div class="channel-search-loading">
+            <span class="spinner-inline" aria-hidden="true"></span>
+            <span>Mencari channel "${escapeHtml(q)}"...</span>
+          </div>
+        `;
+      }
+      if (btn) {
+        btn.classList.add('is-loading');
+        btn.disabled = true;
+      }
+      if (btnLabel) btnLabel.textContent = 'Mencari...';
+
+      try {
+        const res = await fetch('/api/channels/search?q=' + encodeURIComponent(q));
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Gagal mencari channel');
+        }
+        const results = data.results || [];
+        renderChannelSearchResults(results, q);
+      } catch (err) {
+        if (list) {
+          list.innerHTML = `
+            <div class="channel-search-empty" style="color: var(--danger, #e88b93);">
+              <span>${escapeHtml(err.message || 'Gagal mencari channel')}</span>
+            </div>
+          `;
+        }
+      } finally {
+        if (btn) {
+          btn.classList.remove('is-loading');
+          btn.disabled = false;
+        }
+        if (btnLabel) btnLabel.textContent = 'Cari';
+      }
+    }
+
+    function renderChannelSearchResults(results, query) {
+      const list = document.getElementById('channel-search-results-list');
+      if (!list) return;
+
+      if (!results || results.length === 0) {
+        list.innerHTML = `
+          <div class="channel-search-empty">
+            <span>Tidak ada channel ditemukan untuk "${escapeHtml(query)}".</span>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = results.map(r => {
+        const safeTitle = escapeHtml(r.title || 'Channel');
+        const safeAttrTitle = escapeHtmlAttr(r.title || 'Channel');
+        const isBookmarked = bookmarkedChannels.some(c => c.id === r.id || c.url === r.url);
+        const avatarImg = r.avatar
+          ? `<img src="${escapeHtmlAttr(r.avatar)}" class="channel-search-item-avatar" alt="${safeAttrTitle}" onerror="this.style.display='none'" />`
+          : `<span class="channel-search-item-avatar-fallback">${safeTitle.charAt(0).toUpperCase()}</span>`;
+
+        const actionBtn = isBookmarked
+          ? `<span class="channel-search-badge-done">Dipantau &#10003;</span>`
+          : `<button type="button" class="btn btn-xs btn-primary channel-search-pick-btn" onclick="pickChannelSearchResult('${escapeHtmlAttr(r.url)}', '${safeAttrTitle}', this)">+ Pantau</button>`;
+
+        return `
+          <div class="channel-search-item">
+            ${avatarImg}
+            <div class="channel-search-item-info">
+              <span class="channel-search-item-title" title="${safeAttrTitle}">${safeTitle}</span>
+            </div>
+            ${actionBtn}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function pickChannelSearchResult(channelUrl, channelTitle, btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Memuat...';
+      }
+      closeChannelSearchDropdown();
+      const input = document.getElementById('channel-add-input');
+      if (input) input.value = '';
+      await addChannelBookmark(channelUrl);
+    }
+
+    async function addChannelBookmark(overrideUrl) {
+      const input = document.getElementById('channel-add-input');
+      const val = (overrideUrl || (input ? input.value : '')).trim();
+      if (!val) {
+        showToast('Ketik nama channel atau tempel link YouTube terlebih dahulu.', 'warn');
+        if (input) input.focus();
+        return;
+      }
+      const btn = document.getElementById('btn-add-channel');
+      const btnLabel = document.getElementById('btn-add-channel-label');
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+      }
+      if (btnLabel) btnLabel.textContent = 'Memuat...';
+      try {
+        const res = await fetch('/api/channels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: val })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Gagal menambahkan channel');
+        }
+        showToast(`Channel "${data.channel.title}" berhasil dipantau!`, 'ready');
+        if (input) input.value = '';
+        closeChannelSearchDropdown();
+        const existingIdx = bookmarkedChannels.findIndex(c => c.id === data.channel.id);
+        if (existingIdx >= 0) {
+          bookmarkedChannels[existingIdx] = data.channel;
+        } else {
+          bookmarkedChannels.unshift(data.channel);
+        }
+        activeChannelId = data.channel.id;
+        renderChannelsUi();
+      } catch (err) {
+        showToast(err.message || 'Gagal menambahkan channel.', 'danger');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+        }
+        if (btnLabel) btnLabel.textContent = '+ Pantau';
+      }
+    }
+
+    function quickAddSuggestedChannel(handle) {
+      const input = document.getElementById('channel-add-input');
+      if (input) input.value = handle;
+      addChannelBookmark(handle);
+    }
+
+    async function deleteChannelBookmark(channelId, channelTitle) {
+      if (!confirm(`Hapus channel "${channelTitle}" dari pantauan?`)) return;
+      try {
+        const res = await fetch('/api/channels/' + encodeURIComponent(channelId), {
+          method: 'DELETE'
+        });
+        if (!res.ok) {
+          const d = await res.json();
+          throw new Error(d.detail || 'Gagal menghapus');
+        }
+        showToast(`Channel "${channelTitle}" dihapus dari pantauan.`, 'normal');
+        bookmarkedChannels = bookmarkedChannels.filter(c => c.id !== channelId);
+        if (activeChannelId === channelId) {
+          activeChannelId = bookmarkedChannels.length > 0 ? bookmarkedChannels[0].id : null;
+        }
+        renderChannelsUi();
+      } catch (err) {
+        showToast(err.message || 'Gagal menghapus channel.', 'danger');
+      }
+    }
+
+    async function refreshChannel(channelId, btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Memuat...';
+      }
+      try {
+        const res = await fetch('/api/channels/' + encodeURIComponent(channelId) + '/refresh', {
+          method: 'POST'
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Gagal refresh');
+        const idx = bookmarkedChannels.findIndex(c => c.id === channelId);
+        if (idx >= 0) {
+          bookmarkedChannels[idx] = data.channel;
+        }
+        showToast(`Feed channel "${data.channel.title}" diperbarui!`, 'ready');
+        renderChannelsUi();
+      } catch (err) {
+        showToast(err.message || 'Gagal menyegarkan feed channel.', 'danger');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '↻ Segarkan';
+        }
+      }
+    }
+
+    function loadVideoIntoIngest(videoUrl, videoTitle) {
+      setIngestMode('url');
+      const urlInput = document.getElementById('url-input');
+      if (urlInput) {
+        urlInput.value = videoUrl;
+      }
+      onUrlInput(urlInput);
+      const omniBar = document.getElementById('omni-bar');
+      if (omniBar) {
+        omniBar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        omniBar.classList.add('library-highlight');
+        setTimeout(() => omniBar.classList.remove('library-highlight'), 1500);
+      }
+      showToast(`Link dimuat: "${videoTitle}". Pilih gaya visual lalu klik Buat klip!`, 'ready');
+    }
+
+    function quickCreateFromChannelVideo(videoUrl, videoTitle, btn) {
+      if (btn) {
+        btn.classList.add('is-loading');
+        btn.innerHTML = '<span>Menyiapkan...</span>';
+      }
+      setIngestMode('url');
+      const urlInput = document.getElementById('url-input');
+      if (urlInput) {
+        urlInput.value = videoUrl;
+      }
+      onUrlInput(urlInput);
+      showToast(`Membuat klip dari: "${videoTitle}"...`, 'ready');
+
+      const submitBtn = document.getElementById('btn-submit');
+      const form = document.getElementById('job-form');
+      if (form) {
+        form.dataset.stayOnHome = '1';
+      }
+      if (form && typeof form.requestSubmit === 'function') {
+        form.requestSubmit(submitBtn || undefined);
+      } else if (submitBtn) {
+        submitBtn.click();
+      } else if (form) {
+        form.submit();
+      }
+    }
+
     // --- Page Initialization ---
     formatAllDates();
     updateFilterCounts();
     updateToolbar();
-    updateFastScanState();
+    renderPresetCards(DEFAULT_PRESET_ITEMS, 'default');
     loadPresetsAndCampaigns();
+    renderChannelsUi();
     initSysHealth();
     syncWorkspaceData();
 
@@ -1545,6 +3529,13 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         syncWorkspaceData();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('channels-add-wrap');
+      if (wrap && !wrap.contains(e.target)) {
+        closeChannelSearchDropdown();
       }
     });
   </script>

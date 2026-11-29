@@ -220,3 +220,22 @@ def test_pipeline_end_to_end_with_fakes(tmp_path, monkeypatch):
         from pathlib import Path
         assert Path(c.output_path).is_file()
         assert Path(c.output_path).stat().st_size > 0
+
+
+def test_openai_compat_llm_tolerates_trailing_sse_done(monkeypatch):
+    import json
+    from unittest.mock import MagicMock
+    from app.adapters.llm_openai import OpenAICompatLLM
+
+    payload = json.dumps({"choices": [{"message": {"content": '{"moments":[]}'}}]})
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.text = payload + "data: [DONE]\n\n"
+    fake_resp.json.side_effect = ValueError("Extra data")
+    fake_resp.raise_for_status.return_value = None
+
+    monkeypatch.setattr("app.adapters.llm_openai.requests.post", lambda *a, **kw: fake_resp)
+    out = OpenAICompatLLM(base_url="http://127.0.0.1:20128/v1", model="tkh/deepseek-v4.1-flash:free").chat(
+        [{"role": "user", "content": "hi"}]
+    )
+    assert out == '{"moments":[]}'

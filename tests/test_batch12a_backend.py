@@ -245,3 +245,159 @@ def test_render_square_aspect_real_ffmpeg(tmp_path, monkeypatch):
         capture_output=True, text=True, check=True, timeout=30,
     )
     assert probe.stdout.strip() == "1080,1080"
+
+
+# ---- watermark & editor extensions -----------------------------------------
+
+def test_watermark_filter_chain():
+    chain = renderer.build_filter_chain(
+        _horizontal(), "'x.ass'",
+        watermark_index=1,
+        watermark_cfg={"enabled": True, "position": "tr", "width": 140, "opacity": 0.8, "margin": 32}
+    )
+    assert "[1:v]scale=140:-1" in chain
+    assert "colorchannelmixer=aa=0.80" in chain
+    assert "overlay=W-w-32:32" in chain
+
+
+def test_watermark_validation_invalid_pos(client):
+    _clip()
+    r = client.patch("/api/clips/aspectclip",
+                     json={"style_overrides": {"video": {"watermark": {"position": "invalid"}}}})
+    assert r.status_code == 400
+
+
+def test_watermark_validation_valid(client):
+    _clip()
+    r = client.patch("/api/clips/aspectclip",
+                     json={"style_overrides": {"video": {"watermark": {"enabled": True, "position": "tl"}}}})
+    assert r.status_code == 200
+    assert r.json()["style_overrides"]["video"]["watermark"]["position"] == "tl"
+
+
+def test_watermark_rejects_arbitrary_path(client):
+    _clip()
+    r = client.patch(
+        "/api/clips/aspectclip",
+        json={"style_overrides": {"video": {"watermark": {"enabled": True, "image_path": "C:/Windows/win.ini"}}}},
+    )
+    assert r.status_code == 400
+
+
+def test_batch_delete_rejects_wildcard_id(client):
+    r = client.post("/api/jobs/batch-delete", json={"job_ids": ["*"]})
+    assert r.status_code == 400
+
+
+def test_patch_clip_times_invalidates_preview_cache(client):
+    _clip()
+    previews_dir = config.DATA_DIR / "previews"
+    segments_dir = config.DATA_DIR / "segments"
+    previews_dir.mkdir(parents=True, exist_ok=True)
+    segments_dir.mkdir(parents=True, exist_ok=True)
+    prev_file = previews_dir / "aspectclip_p5.mp4"
+    seg_file = segments_dir / "aspectclip.mp4"
+    prev_file.write_bytes(b"preview")
+    seg_file.write_bytes(b"segment")
+
+    r = client.patch("/api/clips/aspectclip", json={"start_s": 0.5, "end_s": 4.5})
+    assert r.status_code == 200
+    assert not prev_file.exists()
+    assert seg_file.exists()
+
+
+# ---- kinetic motion, hook animation, and progress bar ----------------------
+
+def test_motion_presets_filter_chain():
+    for preset in ("punch_in", "ken_burns", "pulse", "drift"):
+        chain = renderer.build_filter_chain(
+            _horizontal(), "'x.ass'", duration=10.0,
+            motion_preset=preset, motion_intensity=1.2,
+        )
+        assert "fps=30,zoompan=" in chain
+        assert "[vz]subtitles=" in chain
+
+    chain_none = renderer.build_filter_chain(
+        _horizontal(), "'x.ass'", duration=10.0,
+        dynamic_zoom=True, motion_preset="none",
+    )
+    assert "zoompan=" not in chain_none
+
+
+def test_hook_animation_and_progress_bar_filter_chain():
+    chain = renderer.build_filter_chain(
+        _horizontal(), "'x.ass'", overlay_index=1, duration=10.0,
+        display_seconds=3.0, hook_animation="slide_up",
+        progress_bar="bottom", progress_bar_color="#FF0055",
+    )
+    assert "fade=t=in:st=0:d=0.30:alpha=1" in chain
+    assert "fade=t=out:st=2.65:d=0.35:alpha=1" in chain
+    assert "70*pow(1-t/0.35,2)" in chain
+    assert "drawbox=x=0:y=1910:w=1080:h=10:color=black@0.35:t=fill" in chain
+    assert "color=c=0xFF0055:s=1080x10:r=30:d=10.000" in chain
+
+
+def test_motion_validation_invalid_values(client):
+    _clip()
+    for bad_payload in (
+        {"video": {"motion_preset": "shake"}},
+        {"video": {"motion_intensity": 9.0}},
+        {"video": {"progress_bar": "left"}},
+        {"video": {"progress_bar_color": "red"}},
+        {"hook": {"animation": "spin"}},
+    ):
+        r = client.patch("/api/clips/aspectclip", json={"style_overrides": bad_payload})
+        assert r.status_code == 400
+
+    good_payload = {
+        "hook": {"animation": "slide_up"},
+        "video": {
+            "motion_preset": "ken_burns",
+            "motion_intensity": 1.3,
+            "progress_bar": "top",
+            "progress_bar_color": "#00FF66",
+        },
+    }
+    r = client.patch("/api/clips/aspectclip", json={"style_overrides": good_payload})
+    assert r.status_code == 200
+    saved = r.json()["style_overrides"]
+    assert saved["hook"]["animation"] == "slide_up"
+    assert saved["video"]["motion_preset"] == "ken_burns"
+    assert saved["video"]["progress_bar"] == "top"
+
+
+@requires_ffmpeg
+def test_render_motion_and_progress_bar_real_ffmpeg(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "X264_PRESET", "ultrafast")
+    monkeypatch.setattr(config, "X264_CRF", "32")
+    src = tmp_path / "src.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "testsrc=size=320x180:rate=12:duration=2",
+         "-c:v", "libx264", "-preset", "ultrafast", str(src)],
+        check=True, timeout=120,
+    )
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    out = renderer.render_clip(
+        src, [], start=0.0, end=2.0, out_path=tmp_path / "out_motion.mp4",
+        work_dir=work, hook_text="TEST",
+        template={
+            "hook": {"animation": "slide_up", "display_seconds": 1.5},
+            "video": {
+                "aspect": "1:1",
+                "motion_preset": "punch_in",
+                "motion_intensity": 1.2,
+                "progress_bar": "top",
+                "progress_bar_color": "#FFE600",
+            },
+        },
+    )
+    assert out.exists() and out.stat().st_size > 0
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height", "-of", "csv=p=0", str(out)],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    assert probe.stdout.strip() == "1080,1080"
+

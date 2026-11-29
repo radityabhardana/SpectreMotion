@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from app import config
 from app.errors import IngestError
@@ -222,3 +222,190 @@ def download_youtube_segment(url: str, clip_id: str, start: float, end: float,
     if downloaded != target:
         downloaded.replace(target)
     return target
+
+
+def normalize_channel_url(url_or_handle: str) -> str:
+    """Normalize @handle, channel ID, or channel URL to canonical /videos URL."""
+    s = (url_or_handle or "").strip()
+    if not s:
+        raise ValueError("URL atau handle channel tidak boleh kosong")
+    if not s.startswith("http://") and not s.startswith("https://"):
+        if s.startswith("@"):
+            s = f"https://www.youtube.com/{s}"
+        elif s.startswith("UC") and len(s) == 24:
+            s = f"https://www.youtube.com/channel/{s}"
+        else:
+            s = f"https://www.youtube.com/@{s.lstrip('/')}"
+    base = s.split("?")[0].split("#")[0].rstrip("/")
+    if not base.endswith("/videos"):
+        base += "/videos"
+    return base
+
+
+def search_youtube_channels(query: str, *, max_results: int = 5) -> list[dict[str, Any]]:
+    """Search YouTube for channels matching query via yt-dlp flat extraction."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    import urllib.parse
+    encoded = urllib.parse.quote_plus(q)
+    search_url = f"https://www.youtube.com/results?search_query={encoded}&sp=EgIQAg%253D%253D"
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise IngestError("yt-dlp tidak terinstall") from exc
+
+    opts = {
+        "extract_flat": True,
+        "playlistend": max_results,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    cookie = _cookie_path()
+    if cookie is not None:
+        opts["cookiefile"] = str(cookie)
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:  # type: ignore[arg-type]
+            res = ydl.extract_info(search_url, download=False)
+    except Exception as exc:
+        raise IngestError(f"Gagal mencari channel YouTube: {exc}") from exc
+
+    results: list[dict[str, Any]] = []
+    for e in (res.get("entries") or []):
+        cid = e.get("id")
+        if not cid:
+            continue
+        raw_title = str(e.get("title") or e.get("channel") or "Channel")
+        title = re.sub(r"\s*-\s*Videos$", "", raw_title, flags=re.IGNORECASE).strip() or "Channel"
+        url = e.get("url") or f"https://www.youtube.com/channel/{cid}"
+        avatar = ""
+        thumbs = e.get("thumbnails") or []
+        if thumbs:
+            avatar = str(thumbs[-1].get("url") or "")
+            if avatar.startswith("//"):
+                avatar = "https:" + avatar
+        results.append({
+            "id": cid,
+            "title": title,
+            "url": url,
+            "avatar": avatar,
+        })
+    return results
+
+
+def fetch_channel_info(url_or_handle: str, *, max_videos: int = 10) -> dict[str, Any]:
+    """Fetch channel metadata and its latest uploaded videos via yt-dlp."""
+    s = (url_or_handle or "").strip()
+    if not s:
+        raise IngestError("URL atau nama channel tidak boleh kosong")
+
+    # If it contains spaces or doesn't look like a direct handle/URL/UC ID, search YouTube first
+    is_direct = (
+        s.startswith("http://")
+        or s.startswith("https://")
+        or s.startswith("@")
+        or (s.startswith("UC") and len(s) == 24 and " " not in s)
+    )
+
+    if not is_direct:
+        found = search_youtube_channels(s, max_results=1)
+        if not found:
+            raise IngestError(f"Channel YouTube tidak ditemukan untuk pencarian '{s}'")
+        target_url = normalize_channel_url(found[0]["url"])
+    else:
+        target_url = normalize_channel_url(s)
+
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise IngestError("yt-dlp tidak terinstall") from exc
+
+    opts = {
+        "extract_flat": True,
+        "playlistend": max_videos,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    cookie = _cookie_path()
+    if cookie is not None:
+        opts["cookiefile"] = str(cookie)
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:  # type: ignore[arg-type]
+            info = ydl.extract_info(target_url, download=False)
+    except Exception as exc:
+        # If direct handle attempt failed and it wasn't a search yet, try search as fallback
+        if is_direct and not s.startswith("http"):
+            clean_q = s.lstrip("@").strip()
+            found = search_youtube_channels(clean_q, max_results=1)
+            if found:
+                try:
+                    fallback_url = normalize_channel_url(found[0]["url"])
+                    with yt_dlp.YoutubeDL(opts) as ydl:  # type: ignore[arg-type]
+                        info = ydl.extract_info(fallback_url, download=False)
+                except Exception:
+                    raise IngestError(f"Gagal mengambil data channel YouTube: {exc}") from exc
+            else:
+                raise IngestError(f"Gagal mengambil data channel YouTube: {exc}") from exc
+        else:
+            raise IngestError(f"Gagal mengambil data channel YouTube: {exc}") from exc
+
+    if not info:
+        raise IngestError("Channel YouTube tidak ditemukan")
+
+    channel_id = str(info.get("id") or info.get("channel_id") or "")
+    raw_title = str(info.get("channel") or info.get("title") or "")
+    title = re.sub(r"\s*-\s*Videos$", "", raw_title, flags=re.IGNORECASE).strip() or "Channel YouTube"
+
+    thumbs_list = info.get("thumbnails") or []
+    avatar = None
+    for t in thumbs_list:
+        if isinstance(t, dict):
+            w, h = t.get("width"), t.get("height")
+            if w and h and w == h:
+                avatar = t.get("url")
+                break
+    if not avatar and thumbs_list and isinstance(thumbs_list[-1], dict):
+        avatar = thumbs_list[-1].get("url")
+
+    canonical_url = f"https://www.youtube.com/channel/{channel_id}" if channel_id else target_url.replace("/videos", "")
+
+    videos = []
+    for e in (info.get("entries") or []):
+        vid_id = e.get("id")
+        if not vid_id:
+            continue
+        v_title = e.get("title") or f"Video {vid_id}"
+        v_url = e.get("url") or f"https://www.youtube.com/watch?v={vid_id}"
+        dur = e.get("duration")
+        dur_str = ""
+        if dur and dur > 0:
+            d = int(dur)
+            dur_str = f"{d // 60}:{d % 60:02d}" if d < 3600 else f"{d // 3600}:{(d % 3600) // 60:02d}:{d % 60:02d}"
+
+        thumb = None
+        thumbs = e.get("thumbnails") or []
+        if thumbs:
+            thumb = thumbs[-1].get("url")
+        if not thumb:
+            thumb = f"https://i.ytimg.com/vi/{vid_id}/hqdefault.jpg"
+
+        videos.append({
+            "id": vid_id,
+            "title": v_title,
+            "url": v_url,
+            "thumbnail": thumb,
+            "duration": dur,
+            "duration_str": dur_str,
+        })
+
+    return {
+        "id": channel_id or re.sub(r"\W+", "_", title.lower())[:24],
+        "title": title,
+        "url": canonical_url,
+        "avatar": avatar,
+        "subscriber_count": info.get("channel_follower_count"),
+        "videos": videos,
+    }
+

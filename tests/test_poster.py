@@ -145,3 +145,24 @@ def test_delete_job_purges_poster():
 def test_ensure_dirs_creates_posters_dir():
     config.ensure_dirs()
     assert (config.DATA_DIR / "posters").is_dir()
+
+
+@requires_ffmpeg
+def test_poster_custom_timestamp_does_not_overwrite_default_cache(client):
+    src = config.UPLOAD_DIR / "custom_ts.mp4"
+    _make_video(src)
+    job = storage.create_job(source_type="file", source_name="custom_ts.mp4",
+                             source_path=str(src))
+
+    default_resp = client.get(f"/api/jobs/{job.id}/poster")
+    assert default_resp.status_code == 200
+    default_cache = config.DATA_DIR / "posters" / f"{job.id}.jpg"
+    assert default_cache.is_file()
+    default_bytes = default_cache.read_bytes()
+
+    custom_resp = client.get(f"/api/jobs/{job.id}/poster?t=2.5")
+    assert custom_resp.status_code == 200
+    assert custom_resp.content[:2] == b"\xff\xd8"
+    custom_cache = config.DATA_DIR / "posters" / f"{job.id}_t2.500.jpg"
+    assert custom_cache.is_file()
+    assert default_cache.read_bytes() == default_bytes

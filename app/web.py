@@ -10,6 +10,7 @@ Provides:
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -22,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -52,12 +54,20 @@ STATIC_DIR = WEB_DIR / "static"
 # production unless SPECTRE_DEV=1 (read at import, which is when FastAPI binds them).
 _DEV = os.getenv("SPECTRE_DEV", "").strip().lower() in {"1", "true", "yes", "on"}
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    _startup()
+    yield
+
+
 app = FastAPI(
     title="SpectreMotion",
     version="0.2.0",
     docs_url="/docs" if _DEV else None,
     redoc_url="/redoc" if _DEV else None,
     openapi_url="/openapi.json" if _DEV else None,
+    lifespan=_lifespan,
 )
 
 # Ensure template and static directories exist before mounting
@@ -89,7 +99,6 @@ def _start_embedded_worker() -> None:
     _worker_thread.start()
 
 
-@app.on_event("startup")
 def _startup() -> None:
     config.ensure_dirs()
     migrate.ensure_schema()
@@ -111,7 +120,7 @@ def _legacy_token_ok(request: Request) -> bool:
     if not config.APP_TOKEN:
         return False
     tok = request.cookies.get("app_token") or request.headers.get("X-App-Token", "")
-    return tok == config.APP_TOKEN
+    return hmac.compare_digest(tok.encode("utf-8"), config.APP_TOKEN.encode("utf-8"))
 
 
 def current_user(request: Request):
@@ -164,7 +173,15 @@ def _user_id(request: Request) -> Optional[int]:
 def _check_job_owner(request: Request, job) -> None:
     """404 if a non-owner tries to touch someone else's job (personal mode: no-op)."""
     from app import auth
-    auth.require_owner(_user_id(request), getattr(job, "user_id", None))
+    owner = getattr(job, "user_id", None)
+    if owner is None and getattr(job, "source_type", None) == "clip_render":
+        settings = getattr(job, "settings", None) or {}
+        payload = settings.get("payload") or {}
+        parent_id = payload.get("job_id") or settings.get("job_id")
+        parent = storage.get_job(parent_id) if parent_id else None
+        if parent is not None:
+            owner = parent.user_id
+    auth.require_owner(_user_id(request), owner)
 
 
 def _check_clip_owner(request: Request, clip) -> None:
@@ -181,10 +198,16 @@ _AUTH_HITS_LOCK = threading.Lock()
 
 
 def _auth_rate_limit(request: Request, action: str, *, limit: int, window_s: int) -> None:
-    key = f"{action}:{request.client.host if request.client else 'unknown'}"
+    host = request.client.host if request.client else "unknown"
+    key = f"{action}:{host}"
     now = time.time()
+    cutoff = now - window_s
     with _AUTH_HITS_LOCK:
-        hits = [t for t in _AUTH_HITS.get(key, []) if t > now - window_s]
+        if len(_AUTH_HITS) > 256:
+            stale_keys = [k for k, ts in _AUTH_HITS.items() if not ts or ts[-1] <= cutoff]
+            for k in stale_keys:
+                _AUTH_HITS.pop(k, None)
+        hits = [t for t in _AUTH_HITS.get(key, []) if t > cutoff]
         if len(hits) >= limit:
             _AUTH_HITS[key] = hits
             raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi sebentar lagi.")
@@ -198,14 +221,14 @@ def _auth_rate_limit(request: Request, action: str, *, limit: int, window_s: int
 def landing(request: Request):
     if config.personal_mode():
         return RedirectResponse(url="/studio", status_code=303)
-    return templates.TemplateResponse("landing.html", {"request": request})
+    return templates.TemplateResponse(request, "landing.html", {"request": request})
 
 
 @app.get("/studio", response_class=HTMLResponse)
 def studio(request: Request):
     from app import auth
     if not _ok(request):
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request,
             "users_count": auth.count_users(),
             "active_tab": "login",
@@ -213,11 +236,12 @@ def studio(request: Request):
         })
     from app import presets as presets_mod
     user = current_user(request)
-    return templates.TemplateResponse("index.html", {
+    return templates.TemplateResponse(request, "index.html", {
         "request": request,
         "presets": presets_mod.list_presets(),
         "max_clips": config.MAX_CLIPS,
         "sessions": storage.list_sessions_with_stats(limit=100, user_id=_user_id(request)),
+        "channels": storage.list_channel_bookmarks(),
         "user": user,
         "users_count": auth.count_users(),
         "focus_library": False,
@@ -228,7 +252,7 @@ def studio(request: Request):
 def job_detail(request: Request, job_id: str):
     from app import auth
     if not _ok(request):
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request,
             "users_count": auth.count_users(),
             "active_tab": "login",
@@ -242,7 +266,7 @@ def job_detail(request: Request, job_id: str):
     auth.require_owner(getattr(user, "id", None), job.user_id)
     clips = storage.list_clips(job_id)
     active_template = presets_mod.active_template()
-    return templates.TemplateResponse("job.html", {
+    return templates.TemplateResponse(request, "job.html", {
         "request": request,
         "job": job,
         "clips": clips,
@@ -256,7 +280,7 @@ def job_detail(request: Request, job_id: str):
 def history_page(request: Request):
     from app import auth
     if not _ok(request):
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request,
             "users_count": auth.count_users(),
             "active_tab": "login",
@@ -264,11 +288,12 @@ def history_page(request: Request):
         })
     sessions = storage.list_sessions_with_stats(limit=100, user_id=_user_id(request))
     from app import presets as presets_mod
-    return templates.TemplateResponse("index.html", {
+    return templates.TemplateResponse(request, "index.html", {
         "request": request,
         "presets": presets_mod.list_presets(),
         "max_clips": config.MAX_CLIPS,
         "sessions": sessions,
+        "channels": storage.list_channel_bookmarks(),
         "user": current_user(request),
         "users_count": auth.count_users(),
         "focus_library": True,
@@ -289,7 +314,7 @@ def login_page(request: Request):
     users_count = auth.count_users()
     if users_count == 0:
         active_tab = "register"
-    return templates.TemplateResponse("login.html", {
+    return templates.TemplateResponse(request, "login.html", {
         "request": request,
         "users_count": users_count,
         "active_tab": active_tab,
@@ -303,13 +328,25 @@ def login(request: Request, username: str = Form(""), password: str = Form(""), 
     _auth_rate_limit(request, "login", limit=20, window_s=300)
     users_count = auth.count_users()
     if token:
+        if config.APP_TOKEN and not hmac.compare_digest(
+            token.encode("utf-8"), config.APP_TOKEN.encode("utf-8")
+        ):
+            return templates.TemplateResponse(
+                request, "login.html", {
+                    "request": request,
+                    "error": "Token tidak valid",
+                    "users_count": users_count,
+                    "active_tab": "login",
+                },
+                status_code=401,
+            )
         resp = RedirectResponse(url="/studio", status_code=303)
         resp.set_cookie("app_token", token, httponly=True, samesite="lax")
         return resp
     user = auth.authenticate(username, password)
     if user is None:
         return templates.TemplateResponse(
-            "login.html", {
+            request, "login.html", {
                 "request": request,
                 "error": "Username atau password salah",
                 "users_count": users_count,
@@ -345,7 +382,7 @@ def register(
             raise HTTPException(403, "Pendaftaran publik ditutup. Hubungi admin.")
     if not username:
         return templates.TemplateResponse(
-            "login.html",
+            request, "login.html",
             {
                 "request": request,
                 "error": "Username tidak boleh kosong",
@@ -356,7 +393,7 @@ def register(
         )
     if len(username) > 64:
         return templates.TemplateResponse(
-            "login.html",
+            request, "login.html",
             {
                 "request": request,
                 "error": "Username maksimal 64 karakter",
@@ -367,7 +404,7 @@ def register(
         )
     if len(password) < 6:
         return templates.TemplateResponse(
-            "login.html",
+            request, "login.html",
             {
                 "request": request,
                 "error": "Password minimal 6 karakter",
@@ -378,7 +415,7 @@ def register(
         )
     if password != confirm_password:
         return templates.TemplateResponse(
-            "login.html",
+            request, "login.html",
             {
                 "request": request,
                 "error": "Konfirmasi password tidak cocok",
@@ -393,7 +430,7 @@ def register(
         user = auth.create_user(username, password, is_admin=is_first)
     except ValidationError as exc:
         return templates.TemplateResponse(
-            "login.html",
+            request, "login.html",
             {
                 "request": request,
                 "error": str(exc),
@@ -476,9 +513,15 @@ async def create_job(
         from app.ingest import urls as ingest_urls
         if ingest_urls.is_gdrive_folder_url(url):
             raise HTTPException(400, "Link folder Drive tidak didukung — share file individual.")
+        resolved_title = ingest_urls.fetch_video_title(url.strip())
+        source_name = resolved_title or url.strip()[:100]
+        details = ingest_urls.fetch_video_details(url.strip())
+        author_name = details.get("author")
+        if author_name:
+            job_settings["channel_name"] = author_name
         job = storage.create_job(
             source_type="url", source_url=url.strip(),
-            source_name=url.strip()[:80], campaign_id=campaign_id,
+            source_name=source_name, campaign_id=campaign_id,
             template_path=template_path, user_id=uid, settings=job_settings,
         )
         return JSONResponse({"job_id": job.id})
@@ -540,9 +583,13 @@ def _job_summary(j) -> dict:
         "status": storage.normalize_status(j.status),
         "stage": j.stage,
         "progress": j.progress,
+        "message": j.message,
+        "error": j.error,
         "source_type": j.source_type,
         "source_name": j.source_name or j.source_url,
+        "channel_name": (j.settings or {}).get("channel_name", ""),
         "campaign_id": j.campaign_id,
+        "preset_id": (j.settings or {}).get("preset_id"),
         "ingest_mode": (j.settings or {}).get("ingest_mode", "download"),
         "created_at": j.created_at,
         "clip_count": len(clips),
@@ -565,6 +612,7 @@ def api_get_job(job_id: str, request: Request, _: None = Depends(require_auth)):
         "id": job.id, "status": storage.normalize_status(job.status), "stage": job.stage,
         "progress": job.progress, "message": job.message, "error": job.error,
         "source_name": job.source_name or job.source_url,
+        "preset_id": (job.settings or {}).get("preset_id"),
         "ingest_mode": (job.settings or {}).get("ingest_mode", "download"),
         "poster_url": _poster_url(job, clips),
         "clips": [
@@ -803,6 +851,12 @@ def _validate_style_overrides(style_overrides) -> None:
     sub = style_overrides.get("subtitle") or {}
     if sub.get("words_override") is not None and not _valid_words_override(sub["words_override"]):
         raise HTTPException(400, "style_overrides.subtitle.words_override tidak valid")
+    if sub.get("transition") is not None and sub["transition"] not in (
+        "none", "sub_bounce", "sub_slide", "word_bounce", "word_pop", "word_slide"
+    ):
+        raise HTTPException(400, "style_overrides.subtitle.transition tidak valid")
+    if sub.get("bounce_intensity") is not None:
+        _check_num_range(sub["bounce_intensity"], 0.0, 2.0, "style_overrides.subtitle.bounce_intensity")
     # Manual subtitle placement (px) — clamped again in build_ass, but reject
     # nonsense early with a clear message.
     for key in ("margin_l", "margin_r"):
@@ -814,12 +868,68 @@ def _validate_style_overrides(style_overrides) -> None:
     if sub.get("margin_v") is not None:
         _check_num_range(sub["margin_v"], 0, 1920, "style_overrides.subtitle.margin_v")
     _validate_hook_pos(style_overrides.get("hook") or {})
+    hook_anim = (style_overrides.get("hook") or {}).get("animation")
+    if hook_anim is not None and hook_anim not in ("pop", "slide_up", "slide_down", "fade", "none"):
+        raise HTTPException(400, "style_overrides.hook.animation tidak valid")
     vid = style_overrides.get("video") or {}
     if vid.get("pan_x") is not None:
         try:
             float(vid["pan_x"])
         except (TypeError, ValueError):
             raise HTTPException(400, "style_overrides.video.pan_x harus angka")
+    motion_preset = vid.get("motion_preset")
+    if motion_preset is not None and motion_preset not in ("none", "punch_in", "ken_burns", "pulse", "drift"):
+        raise HTTPException(400, "style_overrides.video.motion_preset tidak valid")
+    if vid.get("motion_intensity") is not None:
+        _check_num_range(vid["motion_intensity"], 0.25, 2.5, "style_overrides.video.motion_intensity")
+    progress_bar = vid.get("progress_bar")
+    if progress_bar is not None and progress_bar not in ("none", "top", "bottom"):
+        raise HTTPException(400, "style_overrides.video.progress_bar tidak valid (none, top, bottom)")
+    pb_color = vid.get("progress_bar_color")
+    if pb_color is not None and (not isinstance(pb_color, str) or not _WORD_COLOR_RE.match(pb_color)):
+        raise HTTPException(400, "style_overrides.video.progress_bar_color harus format #RRGGBB")
+    wm = vid.get("watermark")
+    if wm is not None:
+        if not isinstance(wm, dict):
+            raise HTTPException(400, "style_overrides.video.watermark harus berupa objek JSON")
+        if wm.get("type") is not None and wm["type"] not in ("image", "text"):
+            raise HTTPException(400, "style_overrides.video.watermark.type tidak valid (image, text)")
+        if wm.get("text") is not None and (not isinstance(wm["text"], str) or len(wm["text"]) > 80):
+            raise HTTPException(400, "style_overrides.video.watermark.text maksimal 80 karakter")
+        if wm.get("font_name") is not None and (not isinstance(wm["font_name"], str) or len(wm["font_name"]) > 60):
+            raise HTTPException(400, "style_overrides.video.watermark.font_name tidak valid")
+        if wm.get("font_size") is not None:
+            _check_num_range(wm["font_size"], 14, 160, "style_overrides.video.watermark.font_size")
+        if wm.get("color") is not None and (not isinstance(wm["color"], str) or not _WORD_COLOR_RE.match(wm["color"])):
+            raise HTTPException(400, "style_overrides.video.watermark.color harus format #RRGGBB")
+        if wm.get("opacity") is not None:
+            _check_num_range(wm["opacity"], 0.05, 1.0, "style_overrides.video.watermark.opacity")
+        if wm.get("position") is not None and wm["position"] not in ("tl", "tr", "bl", "br"):
+            raise HTTPException(400, "style_overrides.video.watermark.position tidak valid (tl, tr, bl, br)")
+        wm_data = wm.get("image_data")
+        if wm_data is not None:
+            if (
+                not isinstance(wm_data, str)
+                or not wm_data.startswith("data:image/")
+                or len(wm_data) > 8 * 1024 * 1024
+            ):
+                raise HTTPException(400, "style_overrides.video.watermark.image_data tidak valid")
+        wm_path = wm.get("image_path")
+        if wm_path is not None:
+            if not isinstance(wm_path, str) or not wm_path.strip():
+                raise HTTPException(400, "style_overrides.video.watermark.image_path tidak valid")
+            try:
+                p = Path(wm_path).resolve()
+                allowed_roots = (config.DATA_DIR.resolve(), (config.REPO_ROOT / "assets").resolve())
+                if (
+                    p.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}
+                    or not any(p.is_relative_to(root) for root in allowed_roots)
+                ):
+                    raise HTTPException(400, "style_overrides.video.watermark.image_path tidak valid")
+            except HTTPException:
+                raise
+            except (OSError, ValueError):
+                raise HTTPException(400, "style_overrides.video.watermark.image_path tidak valid")
     _validate_audio_overrides(style_overrides.get("audio"))
 
 
@@ -959,15 +1069,17 @@ async def api_patch_clip(clip_id: str, request: Request, _: None = Depends(requi
                 raise HTTPException(400, "end_s melebihi durasi video sumber")
         fields["start_s"] = new_start
         fields["end_s"] = new_end
-        # Old render is stale: invalidate it.
+        # Old render and preview caches are stale: invalidate them.
         fields["rendered"] = False
         fields["output_path"] = ""
+        storage.invalidate_clip_preview_caches(clip.id)
 
     if segments_cleared:
         # Back to a single range; the stored [start_s, end_s] stays as-is.
         fields["segments"] = None
         fields["rendered"] = False
         fields["output_path"] = ""
+        storage.invalidate_clip_preview_caches(clip.id)
 
     if "caption" in body:
         fields["caption"] = str(body["caption"])
@@ -1002,9 +1114,13 @@ def api_job_poster(job_id: str, request: Request, t: float = 1.0, _: None = Depe
     if source is None:
         raise HTTPException(404, "Video sumber tidak ditemukan")
 
-    cache = config.DATA_DIR / "posters" / f"{job_id}.jpg"
+    t_clamped = max(0.0, float(t))
+    if t_clamped == 1.0:
+        cache = config.DATA_DIR / "posters" / f"{job_id}.jpg"
+    else:
+        cache = config.DATA_DIR / "posters" / f"{job_id}_t{t_clamped:.3f}.jpg"
     headers = {"Cache-Control": "public, max-age=3600"}
-    if t == 1.0 and cache.is_file():
+    if cache.is_file():
         return FileResponse(str(cache), media_type="image/jpeg", headers=headers)
 
     cache.parent.mkdir(parents=True, exist_ok=True)
@@ -1110,7 +1226,7 @@ def api_history(request: Request, _: None = Depends(require_auth)):
 @app.post("/api/jobs/purge-failed")
 def api_purge_failed(request: Request, _: None = Depends(require_auth)):
     """Explicitly purge failed/canceled sessions (no longer done automatically)."""
-    return {"ok": True, "purged": storage.purge_dead_sessions()}
+    return {"ok": True, "purged": storage.purge_dead_sessions(user_id=_user_id(request))}
 
 
 @app.post("/api/jobs/{job_id}/delete")
@@ -1133,13 +1249,20 @@ async def api_batch_delete_jobs(request: Request, _: None = Depends(require_auth
     except Exception:
         payload = {}
     job_ids = payload.get("job_ids", [])
-    if not job_ids:
+    if not isinstance(job_ids, list) or not job_ids:
         raise HTTPException(400, "Daftar job_ids tidak boleh kosong")
+    uid = _user_id(request)
+    valid_ids: list[str] = []
     for jid in job_ids:
+        if not isinstance(jid, str) or not storage._SAFE_ID_RE.match(jid):
+            raise HTTPException(400, "ID tidak valid")
         job = storage.get_job(jid)
         if job is not None:
             _check_job_owner(request, job)
-    return storage.delete_jobs_batch(job_ids)
+            valid_ids.append(jid)
+        elif uid is None:
+            valid_ids.append(jid)
+    return storage.delete_jobs_batch(valid_ids)
 
 
 @app.post("/api/clips/batch-delete")
@@ -1150,13 +1273,20 @@ async def api_batch_delete_clips(request: Request, _: None = Depends(require_aut
     except Exception:
         payload = {}
     clip_ids = payload.get("clip_ids", [])
-    if not clip_ids:
+    if not isinstance(clip_ids, list) or not clip_ids:
         raise HTTPException(400, "Daftar clip_ids tidak boleh kosong")
+    uid = _user_id(request)
+    valid_ids: list[str] = []
     for cid in clip_ids:
+        if not isinstance(cid, str) or not storage._SAFE_ID_RE.match(cid):
+            raise HTTPException(400, "ID tidak valid")
         clip = storage.get_clip(cid)
         if clip is not None:
             _check_clip_owner(request, clip)
-    return storage.delete_clips_batch(clip_ids)
+            valid_ids.append(cid)
+        elif uid is None:
+            valid_ids.append(cid)
+    return storage.delete_clips_batch(valid_ids)
 
 
 @app.post("/api/jobs/{job_id}/cancel")
@@ -1167,13 +1297,67 @@ def api_cancel_job(job_id: str, request: Request, _: None = Depends(require_auth
         raise HTTPException(404, "Sesi tidak ditemukan")
     _check_job_owner(request, job)
     queue = registry.get_queue()
+    active_children = storage.list_active_clip_renders()
     queue.cancel(job_id)
     cancel_mod.cancel_key(job_id)
     storage.update_job(job_id, status=storage.JOB_CANCELED, stage="canceled", message="Dibatalkan pengguna")
+    for child in active_children:
+        c_settings = child.settings or {}
+        c_payload = c_settings.get("payload") or {}
+        c_parent = c_payload.get("job_id") or c_settings.get("job_id")
+        if c_parent == job_id or child.id == job_id:
+            queue.cancel(child.id)
+            cancel_mod.cancel_key(child.id)
+            storage.update_job(child.id, status=storage.JOB_CANCELED, stage="canceled", message="Dibatalkan pengguna")
+            c_clip_id = c_payload.get("clip_id") or c_settings.get("clip_id")
+            if c_clip_id:
+                c_obj = storage.get_clip(c_clip_id)
+                if c_obj and c_obj.status == "rendering":
+                    storage.update_clip(c_clip_id, status="rendered" if c_obj.rendered else "candidate")
+    if job.source_type == "clip_render":
+        j_settings = job.settings or {}
+        j_payload = j_settings.get("payload") or {}
+        j_clip_id = j_payload.get("clip_id") or j_settings.get("clip_id")
+        if j_clip_id:
+            c_obj = storage.get_clip(j_clip_id)
+            if c_obj and c_obj.status == "rendering":
+                storage.update_clip(j_clip_id, status="rendered" if c_obj.rendered else "candidate")
     events = registry.get_events()
     events.publish(job_id, {"type": "job.canceled", "job_id": job_id})
     events.publish(job_id, {"type": "stage", "stage": "canceled", "progress": 0.0, "message": "Dibatalkan pengguna"})
     return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/retry")
+def api_retry_job(job_id: str, request: Request, _: None = Depends(require_auth)):
+    """Retry a failed or canceled session, resetting it to queued."""
+    from app import cancel as cancel_mod
+    job = storage.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Sesi tidak ditemukan")
+    _check_job_owner(request, job)
+    if job.status not in (storage.JOB_FAILED, storage.JOB_CANCELED, "error"):
+        raise HTTPException(400, "Hanya sesi yang gagal atau dibatalkan yang dapat dicoba lagi")
+
+    cancel_mod.clear(job_id)
+
+    new_source_name = job.source_name
+    from app.ingest import urls as ingest_urls
+    if job.source_url:
+        resolved = ingest_urls.fetch_video_title(job.source_url)
+        if resolved and (not new_source_name or new_source_name == job.source_url or new_source_name.startswith("http")):
+            new_source_name = resolved
+        details = ingest_urls.fetch_video_details(job.source_url)
+        author = details.get("author")
+        if author and not (job.settings or {}).get("channel_name"):
+            new_settings = dict(job.settings or {})
+            new_settings["channel_name"] = author
+            storage.update_job(job_id, settings=new_settings)
+
+    storage.retry_job(job_id, source_name=new_source_name)
+    events = registry.get_events()
+    events.publish(job_id, {"type": "stage", "stage": "queued", "progress": 0.0, "message": "Menunggu giliran..."})
+    return {"ok": True, "job_id": job_id, "status": "queued", "source_name": new_source_name}
 
 
 # ---- Clip Streaming & Download ----
@@ -1420,9 +1604,10 @@ def api_trim_silence(clip_id: str, request: Request, _: None = Depends(require_a
 
     new_start_s = new_start + offset
     new_end_s = new_end + offset
-    # Times changed -> any existing render is stale.
+    # Times changed -> any existing render and preview caches are stale.
     storage.update_clip(clip.id, start_s=new_start_s, end_s=new_end_s,
                         rendered=False, output_path="")
+    storage.invalidate_clip_preview_caches(clip.id)
     return _resp(True, new_start_s, new_end_s)
 
 
@@ -1923,6 +2108,92 @@ async def api_compile_campaign(request: Request, _: None = Depends(require_auth)
         cid = campaign_mod.save_profile(profile)
         return {"saved": cid, "profile": profile}
     return {"profile": profile}
+
+
+@app.get("/api/channels")
+def api_list_channels(_: None = Depends(require_auth)):
+    return {"channels": storage.list_channel_bookmarks()}
+
+
+@app.get("/api/channels/search")
+def api_search_channels(q: str = "", _: None = Depends(require_auth)):
+    query = (q or "").strip()
+    if not query:
+        return {"results": []}
+    from app.ingest import youtube as yt_ingest
+    try:
+        results = yt_ingest.search_youtube_channels(query, max_results=5)
+    except Exception as exc:
+        raise HTTPException(502, f"Gagal mencari channel: {exc}")
+    return {"results": results}
+
+
+@app.post("/api/channels")
+async def api_save_channel(request: Request, _: None = Depends(require_auth)):
+    """Bookmark a YouTube channel by handle, ID, or URL and fetch its latest uploads."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Body JSON tidak valid")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Body harus objek JSON")
+    url_or_handle = str(body.get("url") or "").strip()
+    if not url_or_handle:
+        raise HTTPException(400, "URL atau handle channel wajib diisi")
+
+    from app.ingest import youtube as yt_ingest
+    try:
+        info = yt_ingest.fetch_channel_info(url_or_handle)
+    except Exception as exc:
+        raise HTTPException(400, f"Gagal memuat channel YouTube: {exc}")
+
+    saved = storage.save_channel_bookmark(info)
+    return {"ok": True, "channel": saved}
+
+
+@app.delete("/api/channels/{channel_id}")
+def api_delete_channel(channel_id: str, _: None = Depends(require_auth)):
+    deleted = storage.delete_channel_bookmark(channel_id)
+    if not deleted:
+        raise HTTPException(404, "Channel tidak ditemukan")
+    return {"deleted": True}
+
+
+@app.post("/api/channels/{channel_id}/refresh")
+def api_refresh_channel(channel_id: str, _: None = Depends(require_auth)):
+    ch = storage.get_channel_bookmark(channel_id)
+    if not ch:
+        raise HTTPException(404, "Channel tidak ditemukan")
+
+    from app.ingest import youtube as yt_ingest
+    url_to_fetch = ch.get("url") or channel_id
+    try:
+        info = yt_ingest.fetch_channel_info(url_to_fetch)
+    except Exception as exc:
+        raise HTTPException(502, f"Gagal memperbarui channel: {exc}")
+
+    updated = storage.save_channel_bookmark(info)
+    return {"ok": True, "channel": updated}
+
+
+@app.post("/api/channels/refresh-all")
+def api_refresh_all_channels(_: None = Depends(require_auth)):
+    channels = storage.list_channel_bookmarks()
+    from app.ingest import youtube as yt_ingest
+    updated_channels = []
+    for ch in channels:
+        cid = ch.get("id")
+        if not cid:
+            continue
+        try:
+            url_to_fetch = ch.get("url") or cid
+            info = yt_ingest.fetch_channel_info(url_to_fetch)
+            saved = storage.save_channel_bookmark(info)
+            updated_channels.append(saved)
+        except Exception as exc:
+            log.warning("Gagal refresh channel %s: %s", cid, exc)
+            updated_channels.append(ch)
+    return {"ok": True, "channels": updated_channels}
 
 
 @app.get("/health")

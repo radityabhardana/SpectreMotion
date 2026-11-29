@@ -12,6 +12,7 @@ Endpoints:
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 from pathlib import Path
@@ -61,7 +62,7 @@ def _auth(request: Request) -> None:
         return
     if config.APP_TOKEN:
         token = request.cookies.get("app_token") or request.headers.get("X-App-Token", "")
-        if token == config.APP_TOKEN:
+        if hmac.compare_digest(token.encode("utf-8"), config.APP_TOKEN.encode("utf-8")):
             return
     session = request.cookies.get("session") or request.headers.get("X-Session", "")
     if session and auth.resolve_session(session) is not None:
