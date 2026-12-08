@@ -224,6 +224,18 @@ def landing(request: Request):
     return templates.TemplateResponse(request, "landing.html", {"request": request})
 
 
+def _motion_template_context() -> dict:
+    from app import presets as presets_mod
+    from app.media import remotion_renderer
+
+    ready, detail = remotion_renderer.is_remotion_available()
+    return {
+        "motion_presets": presets_mod.list_motion_presets(),
+        "remotion_ready": ready,
+        "remotion_detail": detail,
+    }
+
+
 @app.get("/studio", response_class=HTMLResponse)
 def studio(request: Request):
     from app import auth
@@ -245,6 +257,7 @@ def studio(request: Request):
         "user": user,
         "users_count": auth.count_users(),
         "focus_library": False,
+        **_motion_template_context(),
     })
 
 
@@ -269,10 +282,12 @@ def job_detail(request: Request, job_id: str):
     return templates.TemplateResponse(request, "job.html", {
         "request": request,
         "job": job,
+        "job_settings": job.settings or {},
         "clips": clips,
         "user": user,
         "active_template": active_template,
         "users_count": auth.count_users(),
+        **_motion_template_context(),
     })
 
 
@@ -297,6 +312,7 @@ def history_page(request: Request):
         "user": current_user(request),
         "users_count": auth.count_users(),
         "focus_library": True,
+        **_motion_template_context(),
     })
 
 
@@ -503,9 +519,21 @@ async def create_job(
         "auto_render": auto_render.strip().lower() in {"1", "true", "yes", "on"},
     }
     if preset_id and preset_id != "default":
-        preset_data = presets_mod.get_preset(preset_id)
-        if preset_data:
-            job_settings["preset_id"] = preset_id
+        if preset_id.startswith("motion:"):
+            theme_id = preset_id.split(":", 1)[1].strip().lower()
+            mp = presets_mod.get_motion_preset(theme_id)
+            if mp:
+                job_settings["preset_id"] = f"motion:{theme_id}"
+                job_settings["render_engine"] = "remotion"
+                job_settings["motion"] = {
+                    "theme": theme_id,
+                    "mode": mp.get("default_mode", "hybrid"),
+                    "auto_direct": True,
+                }
+        else:
+            preset_data = presets_mod.get_preset(preset_id)
+            if preset_data:
+                job_settings["preset_id"] = preset_id
 
     if source_type == "url":
         if not url.strip():
@@ -570,7 +598,7 @@ def _poster_url(job, clips) -> Optional[str]:
         c.output_path and Path(c.output_path).is_file() for c in clips
     ):
         return f"/api/jobs/{job.id}/poster"
-    return None
+    return storage.youtube_thumbnail_from_url(getattr(job, "source_url", None))
 
 
 def _job_summary(j) -> dict:
@@ -613,6 +641,8 @@ def api_get_job(job_id: str, request: Request, _: None = Depends(require_auth)):
         "progress": job.progress, "message": job.message, "error": job.error,
         "source_name": job.source_name or job.source_url,
         "preset_id": (job.settings or {}).get("preset_id"),
+        "render_engine": (job.settings or {}).get("render_engine", "ffmpeg"),
+        "motion": (job.settings or {}).get("motion"),
         "ingest_mode": (job.settings or {}).get("ingest_mode", "download"),
         "poster_url": _poster_url(job, clips),
         "clips": [
@@ -931,6 +961,71 @@ def _validate_style_overrides(style_overrides) -> None:
             except (OSError, ValueError):
                 raise HTTPException(400, "style_overrides.video.watermark.image_path tidak valid")
     _validate_audio_overrides(style_overrides.get("audio"))
+    _validate_motion_overrides(style_overrides)
+
+
+def _validate_motion_overrides(style_overrides: dict) -> None:
+    """Validate optional `render_engine` and `motion` (Claude Motion / Remotion) fields."""
+    from app.media.remotion_renderer import (
+        MOTION_BEAT_LAYOUTS,
+        MOTION_BEAT_TYPES,
+        MOTION_MODES,
+        MOTION_SCENE_TYPES,
+        MOTION_THEMES,
+        SCENE_TRANSITIONS,
+        SPEAKER_LAYOUTS,
+    )
+
+    engine = style_overrides.get("render_engine")
+    if engine is not None and engine not in ("ffmpeg", "remotion"):
+        raise HTTPException(400, "style_overrides.render_engine tidak valid (ffmpeg, remotion)")
+
+    motion = style_overrides.get("motion")
+    if motion is None:
+        return
+    if not isinstance(motion, dict):
+        raise HTTPException(400, "style_overrides.motion harus berupa objek JSON")
+    mode = motion.get("mode")
+    if mode is not None and mode not in MOTION_MODES:
+        raise HTTPException(400, f"style_overrides.motion.mode tidak valid ({', '.join(MOTION_MODES)})")
+    theme = motion.get("theme")
+    if theme is not None and theme not in MOTION_THEMES:
+        raise HTTPException(400, f"style_overrides.motion.theme tidak valid ({', '.join(MOTION_THEMES)})")
+    for flag in ("show_hook", "show_captions", "auto_direct"):
+        if flag in motion and not isinstance(motion[flag], bool):
+            raise HTTPException(400, f"style_overrides.motion.{flag} harus boolean")
+    if motion.get("hook_duration_s") is not None:
+        _check_num_range(motion["hook_duration_s"], 0.5, 10.0, "style_overrides.motion.hook_duration_s")
+    beats = motion.get("beats")
+    if beats is not None:
+        if not isinstance(beats, list) or len(beats) > 12:
+            raise HTTPException(400, "style_overrides.motion.beats harus array maksimal 12 item")
+        for idx, beat in enumerate(beats):
+            if not isinstance(beat, dict):
+                raise HTTPException(400, f"style_overrides.motion.beats[{idx}] harus objek JSON")
+            if beat.get("type") is not None and beat["type"] not in MOTION_BEAT_TYPES:
+                raise HTTPException(400, f"style_overrides.motion.beats[{idx}].type tidak valid")
+            if beat.get("layout") is not None and beat["layout"] not in MOTION_BEAT_LAYOUTS:
+                raise HTTPException(400, f"style_overrides.motion.beats[{idx}].layout tidak valid")
+            for tkey in ("start_s", "end_s"):
+                if beat.get(tkey) is not None:
+                    _check_num_range(beat[tkey], 0.0, 600.0, f"style_overrides.motion.beats[{idx}].{tkey}")
+    scenes = motion.get("scenes")
+    if scenes is not None:
+        if not isinstance(scenes, list) or len(scenes) > 24:
+            raise HTTPException(400, "style_overrides.motion.scenes harus array maksimal 24 item")
+        for idx, scene in enumerate(scenes):
+            if not isinstance(scene, dict):
+                raise HTTPException(400, f"style_overrides.motion.scenes[{idx}] harus objek JSON")
+            if scene.get("type") is not None and scene["type"] not in MOTION_SCENE_TYPES:
+                raise HTTPException(400, f"style_overrides.motion.scenes[{idx}].type tidak valid")
+            if scene.get("speaker_layout") is not None and scene["speaker_layout"] not in SPEAKER_LAYOUTS:
+                raise HTTPException(400, f"style_overrides.motion.scenes[{idx}].speaker_layout tidak valid")
+            if scene.get("transition") is not None and scene["transition"] not in SCENE_TRANSITIONS:
+                raise HTTPException(400, f"style_overrides.motion.scenes[{idx}].transition tidak valid")
+            for tkey in ("start_s", "end_s"):
+                if scene.get(tkey) is not None:
+                    _check_num_range(scene[tkey], 0.0, 600.0, f"style_overrides.motion.scenes[{idx}].{tkey}")
 
 
 # hook.x / hook.y accept either a px number or a small arithmetic expression
@@ -2042,6 +2137,140 @@ def api_presets(_: None = Depends(require_auth)):
     return presets_mod.list_presets()
 
 
+@app.get("/api/motion/presets")
+def api_motion_presets(_: None = Depends(require_auth)):
+    from app import presets as presets_mod
+    from app.media import remotion_renderer
+    ready, detail = remotion_renderer.is_remotion_available()
+    return {
+        "presets": presets_mod.list_motion_presets(),
+        "modes": list(remotion_renderer.MOTION_MODES),
+        "scene_types": list(remotion_renderer.MOTION_SCENE_TYPES),
+        "remotion_ready": ready,
+        "remotion_detail": detail,
+    }
+
+
+def _extract_clip_words_for_motion(clip: storage.Clip, source: Path, offset: float) -> tuple[list[dict], float]:
+    """Load cached/transcribed Whisper words rebased onto the clip's timeline."""
+    from app.media import remotion_renderer, renderer, transcriber
+
+    tr_segments = []
+    work = config.WORK_DIR / f"motion_plan_{clip.id}"
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        tr = transcriber.transcribe(Path(source), work)
+        tr_segments = tr.segments or []
+    except Exception as exc:  # noqa: BLE001 — hook/topic still allow storyboard generation
+        log.warning("Transkrip untuk motion-plan gagal (%s), lanjut dengan hook/topik", exc)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    if clip.segments:
+        ranges = [{"start_s": float(s["start_s"]) - offset,
+                   "end_s": float(s["end_s"]) - offset} for s in clip.segments]
+        rebased = renderer.rebase_segments(tr_segments, ranges) if tr_segments else []
+        duration = max(0.5, sum(r["end_s"] - r["start_s"] for r in ranges))
+        clip_start, clip_end = 0.0, duration
+    else:
+        rebased = tr_segments
+        clip_start = float(clip.start_s) - offset
+        clip_end = float(clip.end_s) - offset
+        duration = max(0.5, clip_end - clip_start)
+
+    words = remotion_renderer.extract_clip_words(
+        rebased,
+        clip_start,
+        clip_end,
+        words_override=clip.words_override,
+    )
+    return words, duration
+
+
+@app.post("/api/clips/{clip_id}/motion-plan")
+async def api_clip_motion_plan(clip_id: str, request: Request, _: None = Depends(require_auth)):
+    """Generate (and optionally persist) an AI-directed Claude Motion storyboard for a clip."""
+    import asyncio
+    from app.media import motion_director, remotion_renderer
+
+    clip = storage.get_clip(clip_id)
+    if not clip:
+        raise HTTPException(404, "Klip tidak ditemukan")
+    _check_clip_owner(request, clip)
+
+    raw_bytes = await request.body()
+    if raw_bytes.strip():
+        try:
+            body = json.loads(raw_bytes)
+        except Exception as exc:
+            raise HTTPException(400, f"Payload JSON tidak valid: {exc}") from exc
+        if not isinstance(body, dict):
+            raise HTTPException(400, "Payload harus berupa objek JSON")
+    else:
+        body = {}
+
+    existing_ovr = dict(clip.style_overrides or {})
+    existing_motion = dict(existing_ovr.get("motion") or {})
+    mode = str(body.get("mode") or existing_motion.get("mode") or "hybrid").lower()
+    if mode not in remotion_renderer.MOTION_MODES:
+        raise HTTPException(400, f"mode tidak valid ({', '.join(remotion_renderer.MOTION_MODES)})")
+    theme = str(body.get("theme") or existing_motion.get("theme") or "claude_editorial").lower()
+    if theme not in remotion_renderer.MOTION_THEMES:
+        raise HTTPException(400, f"theme tidak valid ({', '.join(remotion_renderer.MOTION_THEMES)})")
+
+    use_llm = body.get("use_llm", True)
+    save = body.get("save", False)
+    if not isinstance(use_llm, bool) or not isinstance(save, bool):
+        raise HTTPException(400, "use_llm dan save harus boolean")
+
+    try:
+        source = clipsource.ensure_clip_source(clip)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    offset = clipsource.clip_time_offset(clip)
+
+    def _run_director():
+        words, duration = _extract_clip_words_for_motion(clip, Path(source), offset)
+        plan = motion_director.generate_motion_plan(
+            words,
+            duration,
+            hook_text=clip.hook or "",
+            topic=clip.topic or "",
+            mode=mode,
+            use_llm=use_llm,
+        )
+        return duration, plan
+
+    duration, plan = await asyncio.to_thread(_run_director)
+
+    if save:
+        updated_motion = {
+            **existing_motion,
+            "mode": mode,
+            "theme": theme,
+            "scenes": plan.scenes,
+            "plan_source": plan.source,
+        }
+        updated_ovr = {
+            **existing_ovr,
+            "render_engine": "remotion",
+            "motion": updated_motion,
+        }
+        storage.update_clip(clip.id, style_overrides=updated_ovr)
+
+    return {
+        "clip_id": clip.id,
+        "mode": mode,
+        "theme": theme,
+        "duration": round(duration, 3),
+        "source": plan.source,
+        "model": plan.model,
+        "warning": plan.warning,
+        "saved": save,
+        "scenes": plan.scenes,
+    }
+
+
 @app.get("/api/preset/{preset_id}")
 def api_preset(preset_id: str, _: None = Depends(require_auth)):
     from app import presets as presets_mod
@@ -2108,6 +2337,20 @@ async def api_compile_campaign(request: Request, _: None = Depends(require_auth)
         cid = campaign_mod.save_profile(profile)
         return {"saved": cid, "profile": profile}
     return {"profile": profile}
+
+
+@app.get("/api/youtube/search")
+def api_search_youtube_videos(q: str = "", limit: int = 12, _: None = Depends(require_auth)):
+    query = (q or "").strip()
+    if not query:
+        return {"query": "", "results": []}
+    clamped = max(1, min(limit, 24))
+    from app.ingest import youtube as yt_ingest
+    try:
+        results = yt_ingest.search_youtube_videos(query, max_results=clamped)
+    except Exception as exc:
+        raise HTTPException(502, f"Gagal mencari video YouTube: {exc}")
+    return {"query": query, "results": results}
 
 
 @app.get("/api/channels")

@@ -294,6 +294,77 @@ def search_youtube_channels(query: str, *, max_results: int = 5) -> list[dict[st
     return results
 
 
+def _format_duration_str(dur: Any) -> str:
+    if not dur or not isinstance(dur, (int, float)) or dur <= 0:
+        return ""
+    d = int(dur)
+    if d < 3600:
+        return f"{d // 60}:{d % 60:02d}"
+    return f"{d // 3600}:{(d % 3600) // 60:02d}:{d % 60:02d}"
+
+
+def search_youtube_videos(query: str, *, max_results: int = 12) -> list[dict[str, Any]]:
+    """Search YouTube for videos matching free-form query via yt-dlp ytsearch."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    limit = max(1, min(int(max_results or 12), 24))
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise IngestError("yt-dlp tidak terinstall") from exc
+
+    opts: dict[str, Any] = {
+        "extract_flat": True,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    cookie = _cookie_path()
+    if cookie is not None:
+        opts["cookiefile"] = str(cookie)
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:  # type: ignore[arg-type]
+            res = ydl.extract_info(f"ytsearch{limit}:{q}", download=False)
+    except Exception as exc:
+        raise IngestError(f"Gagal mencari video YouTube: {exc}") from exc
+
+    results: list[dict[str, Any]] = []
+    for e in ((res or {}).get("entries") or []):
+        vid_id = e.get("id")
+        if not vid_id:
+            continue
+        vid_str = str(vid_id)
+        title = str(e.get("title") or f"Video {vid_str}")
+        raw_url = str(e.get("url") or "")
+        url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://www.youtube.com/watch?v={vid_str}"
+        dur = e.get("duration")
+        dur_str = _format_duration_str(dur)
+        thumbs = e.get("thumbnails") or []
+        thumb = ""
+        if thumbs:
+            thumb = str(thumbs[-1].get("url") or "")
+            if thumb.startswith("//"):
+                thumb = "https:" + thumb
+        if not thumb:
+            thumb = f"https://i.ytimg.com/vi/{vid_str}/hqdefault.jpg"
+        channel = str(e.get("channel") or e.get("uploader") or "YouTube")
+        channel_url = str(e.get("channel_url") or e.get("uploader_url") or "")
+        view_count = e.get("view_count")
+        results.append({
+            "id": vid_str,
+            "title": title,
+            "url": url,
+            "thumbnail": thumb,
+            "channel": channel,
+            "channel_url": channel_url,
+            "duration": dur,
+            "duration_str": dur_str,
+            "view_count": view_count,
+        })
+    return results
+
+
 def fetch_channel_info(url_or_handle: str, *, max_videos: int = 10) -> dict[str, Any]:
     """Fetch channel metadata and its latest uploaded videos via yt-dlp."""
     s = (url_or_handle or "").strip()

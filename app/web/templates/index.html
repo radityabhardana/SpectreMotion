@@ -5,378 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#070709" />
   <title>SpectreMotion — AI Shorts Generator &amp; Workspace</title>
-  <link rel="stylesheet" href="/static/style.css?v=studio61" />
+  <link rel="stylesheet" href="/static/style.css?v=studio71" />
   <link rel="icon" href="data:," />
   <script>document.documentElement.classList.add('js');</script>
   <style>
-    /* Cockpit Specific Layout */
-    .cockpit-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border-subtle); margin-bottom: var(--sp-3); }
-    .cockpit-head-brand { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-    .cockpit-head-brand .brand { text-decoration: none; }
-    .cockpit-head-brand .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
-    .cockpit-head-brand .brand-mark { width: 30px; height: 30px; }
-    .cockpit-head-brand .brand-mark svg { width: 14px; height: 14px; }
-    .cockpit-head-actions { display: flex; align-items: center; gap: var(--sp-3); flex-shrink: 0; }
-
-    /* Single-line sleek health pill in header */
-    .cockpit-head .sys-health {
-      display: inline-flex;
-      align-items: center;
-      padding: 5px 12px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-pill);
-    }
-    .cockpit-head .sys-chip-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .cockpit-head .sys-chip-sep {
-      color: var(--border-medium);
-      font-size: 10px;
-      user-select: none;
-    }
-    .cockpit-head .sys-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-2);
-      white-space: nowrap;
-    }
-    .cockpit-head .sys-chip .sys-label {
-      color: var(--text-3);
-      font-weight: 500;
-    }
-    .cockpit-head .sys-chip .sys-val {
-      color: var(--text);
-      font-weight: 600;
-      max-width: 140px;
-    }
-
-    /* Smart Ingest Card - Unified Darkroom Cockpit Bar */
-    .ingest-card { padding: var(--sp-4) var(--sp-5); margin-bottom: 0; }
-    .ingest-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-subtle); }
-    .ingest-card-title-wrap { display: flex; flex-direction: column; gap: 2px; }
-    .ingest-title { font-size: 15px; font-weight: 700; color: var(--text); margin: 0; letter-spacing: -0.01em; }
-
-    .ingest-supported-badges {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-3);
-    }
-    .ingest-badge-item { color: var(--text-2); }
-    .ingest-badge-sep { color: var(--border-medium); }
-
-    /* Unified Omni-Input Bar */
-    .omni-bar-container {
-      width: 100%;
-      margin-bottom: var(--sp-3);
-    }
-    .omni-bar {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-medium);
-      border-radius: var(--radius-md);
-      padding: 5px 6px 5px 14px;
-      transition: border-color var(--motion-micro), box-shadow var(--motion-micro), background-color var(--motion-micro);
-      position: relative;
-      min-height: 52px;
-    }
-    .omni-bar:hover {
-      border-color: var(--border-strong);
-    }
-    .omni-bar:focus-within {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 1px var(--accent-border), 0 4px 20px rgba(0, 0, 0, 0.5);
-      background: var(--bg-elevated);
-    }
-    .omni-bar.dragover,
-    .ingest-card.dragover .omni-bar {
-      border-color: var(--accent);
-      background: rgba(255, 255, 255, 0.04);
-      box-shadow: 0 0 0 2px var(--accent-border);
-    }
-    .omni-lead-icon {
-      display: flex;
-      align-items: center;
-      color: var(--text-3);
-      flex-shrink: 0;
-      transition: color var(--motion-micro);
-    }
-    .omni-bar:focus-within .omni-lead-icon {
-      color: var(--text);
-    }
-    .omni-slot {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-    }
-    .omni-input-field {
-      width: 100%;
-      background: transparent;
-      border: none;
-      outline: none;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 14px;
-      padding: 8px 0;
-    }
-    .omni-input-field::placeholder {
-      color: var(--text-3);
-      font-size: 13.5px;
-    }
-    .omni-file-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      padding: 5px 10px;
-      max-width: 100%;
-      min-width: 0;
-    }
-    .omni-file-chip .chip-file-icon {
-      color: var(--text);
-      flex-shrink: 0;
-    }
-    .omni-file-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 320px;
-    }
-    .omni-file-size {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-3);
-      flex-shrink: 0;
-    }
-    .omni-file-change-btn {
-      background: transparent;
-      border: 1px solid var(--border-medium);
-      color: var(--text-2);
-      border-radius: var(--radius-xs);
-      font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 2px 7px;
-      cursor: pointer;
-      transition: all var(--motion-micro);
-      flex-shrink: 0;
-    }
-    .omni-file-change-btn:hover {
-      background: var(--bg-active);
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-    .omni-file-clear-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-3);
-      font-size: 16px;
-      line-height: 1;
-      padding: 0 4px;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: color var(--motion-micro);
-    }
-    .omni-file-clear-btn:hover {
-      color: var(--danger);
-    }
-
-    .omni-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-    .omni-btn-attach {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--bg-overlay);
-      border: 1px solid var(--border-medium);
-      color: var(--text-2);
-      border-radius: var(--radius-sm);
-      padding: 8px 13px;
-      font-size: 12px;
-      font-family: var(--font-mono);
-      font-weight: 500;
-      cursor: pointer;
-      transition: all var(--motion-micro);
-      white-space: nowrap;
-      height: 38px;
-    }
-    .omni-btn-attach:hover {
-      background: var(--bg-active);
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-    .omni-btn-submit {
-      height: 38px;
-      padding: 0 18px;
-      font-size: 13px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      white-space: nowrap;
-      position: relative;
-    }
-    .omni-btn-submit .submit-spark-icon {
-      flex-shrink: 0;
-      color: var(--accent-ink);
-      transition: transform var(--motion-micro);
-    }
-    .omni-btn-submit:hover .submit-spark-icon {
-      transform: scale(1.18) rotate(6deg);
-    }
-    .omni-btn-submit .submit-arrow {
-      flex-shrink: 0;
-      transition: transform var(--motion-micro);
-    }
-    .omni-btn-submit:hover .submit-arrow {
-      transform: translateX(2px);
-    }
-    .omni-btn-submit.is-loading {
-      opacity: 0.82;
-      pointer-events: none;
-    }
-    .omni-btn-submit .spinner-sm {
-      width: 14px;
-      height: 14px;
-      border: 2px solid rgba(0, 0, 0, 0.25);
-      border-top-color: var(--accent-ink);
-      border-radius: 50%;
-      animation: omniSpin 0.6s linear infinite;
-      display: inline-block;
-      flex-shrink: 0;
-    }
-    @keyframes omniSpin {
-      to { transform: rotate(360deg); }
-    }
-    .omni-bar.is-invalid {
-      border-color: var(--danger) !important;
-      box-shadow: 0 0 0 3px rgba(232, 139, 147, 0.25) !important;
-      animation: omniShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-    }
-    @keyframes omniShake {
-      10%, 90% { transform: translate3d(-2px, 0, 0); }
-      20%, 80% { transform: translate3d(3px, 0, 0); }
-      30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
-      40%, 60% { transform: translate3d(4px, 0, 0); }
-    }
-
-    .preset-selected-name {
-      color: var(--accent);
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      max-width: 100px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      display: inline-block;
-      vertical-align: middle;
-    }
-    .advanced-body { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; padding-top: var(--sp-2); }
-
-    /* Active Queue Strip */
-    .queue-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); }
-    .queue-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); margin-bottom: var(--sp-2); }
-    .queue-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-    .queue-name { font-size: var(--fs-body-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    /* Empty State Checklist */
-    .checklist-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); width: 100%; max-width: 860px; margin: var(--sp-4) auto 0; text-align: left; }
-    @media (max-width: 768px) { .checklist-grid { grid-template-columns: 1fr; } }
-    .check-step { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--sp-4); cursor: pointer; display: flex; flex-direction: column; gap: var(--sp-1); transition: all var(--motion-micro); }
-    .check-step:hover { border-color: var(--border-accent); background: var(--bg-overlay); transform: translateY(-2px); }
-    .step-idx { font-family: var(--font-mono); font-size: var(--fs-mono-sm); font-weight: 700; color: var(--accent); }
-    .step-name { font-size: var(--fs-body); font-weight: 700; color: var(--text); margin: 0; }
-    .step-desc { font-size: 12px; color: var(--text-2); margin: 0; line-height: 1.4; flex: 1; }
-    .step-cta { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; }
-    .check-step:hover .step-cta { color: var(--accent); }
-
-    /* Library Card and Integrated Toolbar */
-    .library-card { padding: var(--sp-4) var(--sp-5); margin-top: 0; }
-    .cockpit-controls {
-      display: flex;
-      align-items: center;
-      gap: var(--sp-3);
-      flex-wrap: wrap;
-      margin-top: var(--sp-4);
-      margin-bottom: var(--sp-4);
-    }
-    .search-box-wrap { position: relative; flex: 1 1 240px; max-width: 360px; }
-    .search-box-wrap .session-search { width: 100%; }
-
-    .bulk-toolbar {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 4px 8px;
-      margin: 0;
-      border-radius: var(--radius-sm);
-      background: transparent;
-      border: 1px solid transparent;
-      transition: all 0.2s var(--ease);
-    }
-    .bulk-toolbar.active {
-      background: var(--bg-elevated);
-      border-color: var(--border-accent);
-      padding: 4px 12px;
-      box-shadow: var(--elevation-low);
-    }
-    .filter-chips { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
-
-    @media (max-width: 860px) {
-      .omni-bar { flex-wrap: wrap; padding: 10px; gap: 8px; }
-      .omni-slot { width: 100%; order: 1; }
-      .omni-lead-icon { display: none; }
-      .omni-actions { width: 100%; order: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .filter-chips { margin-left: 0; width: 100%; overflow-x: auto; }
-    }
-
-    @media (max-width: 640px) {
-      .cockpit-head { flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
-      .cockpit-head-actions { width: 100%; justify-content: flex-start; flex-direction: column; align-items: stretch; gap: var(--sp-2); }
-      .cockpit-head .sys-health { width: 100%; border-radius: var(--radius-md); padding: 6px 10px; }
-      .cockpit-head .sys-chip-row { flex-wrap: wrap; gap: 6px 12px; }
-      .cockpit-head .sys-chip-sep { display: none; }
-      .cockpit-head .sys-chip .sys-val { max-width: 100px; }
-      .ingest-card-head { flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
-      .preset-popover-container { flex: 1 1 auto; min-width: 0; }
-      .preset-pill-trigger { width: 100%; justify-content: space-between; }
-      .preset-selected-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
-      .omni-btn-submit { flex: 0 0 auto; padding: 0 14px; }
-      .cockpit-controls { flex-direction: column; align-items: stretch; }
-      .search-box-wrap { max-width: 100%; }
-      .bulk-toolbar { width: 100%; justify-content: space-between; }
-      .filter-chips { width: 100%; margin-left: 0; overflow-x: auto; }
-    }
-
-    @media (pointer: coarse) {
-      .cockpit-select, .omni-btn-attach, .check-step, .btn-sm { min-height: 40px; }
-    }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    :focus-visible { outline: 2px solid rgba(240, 207, 142, 0.65); outline-offset: 2px; }
   </style>
 </head>
-<body>
+<body class="workspace-shell">
   <a href="#main" class="skip-link">Lompat ke konten</a>
   <main id="main" tabindex="-1">
-    <!-- Operational Cockpit Header -->
+    <!-- Silent Editing Desk Header -->
     <header class="cockpit-head">
       <div class="cockpit-head-brand">
         <a href="/studio" class="brand">
@@ -384,10 +23,26 @@
             <svg viewBox="0 0 24 24"><path d="M4 4.5l10 7.5-10 7.5V4.5zm8 0l10 7.5-10 7.5V4.5z"/></svg>
           </span>
           <h1>SpectreMotion</h1>
+          <span class="brand-atelier">Studio</span>
         </a>
       </div>
       <div class="cockpit-head-actions">
-        <div id="sys-health" class="sys-health" role="status" aria-live="polite"></div>
+        {% set active_count_head = sessions|selectattr('status', 'in', ['running', 'processing', 'queued'])|list|length %}
+        <button
+          type="button"
+          class="head-history-btn{% if active_count_head > 0 %} has-active{% endif %}"
+          id="btn-open-history-drawer"
+          onclick="openHistoryDrawer()"
+          title="Buka riwayat sesi proyek (Ctrl+H)"
+        >
+          <span class="head-history-dot" id="header-history-live-dot" style="{% if active_count_head == 0 %}display: none;{% endif %}" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <polyline points="12 7 12 12 15.5 14"/>
+          </svg>
+          <span>Riwayat</span>
+          <span class="head-history-count mono" id="header-history-count" style="{% if not sessions %}display: none;{% endif %}">{{ sessions|length }}</span>
+        </button>
         {% if not personal_mode() %}
         {% if user and user.username %}
           <span class="user-chip" title="Akun: {{ user.username }}">
@@ -410,24 +65,39 @@
     </header>
 
     <div class="cockpit-workspace-layout">
-      <div class="cockpit-workspace-main">
-        <!-- Smart Ingest Card (Unified Omni-Bar) -->
-        <section class="card ingest-card" id="cockpit-ingest-panel" aria-label="Panel input video">
+      <div class="cockpit-workspace-main is-empty-stage" id="workspace-main">
+        <!-- Full-Stage Drag Overlay -->
+        <div class="ws-drop-curtain" id="ws-drop-curtain" aria-hidden="true">
+          <div class="ws-drop-curtain-inner">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="28" height="28">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span class="ws-drop-curtain-title">Lepas file video di sini</span>
+            <span class="ws-drop-curtain-sub">MP4, MOV, MKV, atau WebM siap dipotong otomatis</span>
+          </div>
+        </div>
+
+        <!-- Living Cinema Editing Stage & Composer -->
+        <section class="ws-composer" id="cockpit-ingest-panel" aria-label="Panel input video">
+          <div class="ws-stage-grid">
+            <div class="ws-stage-compose">
+              <div class="ws-hero-editorial" id="ws-hero-editorial">
+                <span class="ws-hero-kicker">PEMOTONG KLIP EDITORIAL</span>
+                <h2 class="ws-hero-headline">
+                  <span class="ws-hero-light">Potong obrolan panjang</span>
+                  <span class="ws-hero-serif">jadi klip sinematik.</span>
+                </h2>
+                <p class="ws-hero-sub">Tempel link YouTube, cari video lewat tombol YouTube, atau seret file MP4 langsung ke layar.</p>
+              </div>
+
       <form id="job-form" enctype="multipart/form-data">
         <input type="hidden" name="source_type" id="source_type" value="url" />
 
-        <div class="ingest-card-head">
-          <div class="ingest-card-title-wrap">
-            <span class="eyebrow">Ingest Video</span>
-            <h2 class="ingest-title">Buat Proyek Baru</h2>
-          </div>
-          <div class="ingest-supported-badges" aria-hidden="true">
-            <span class="ingest-badge-item">YouTube</span>
-            <span class="ingest-badge-sep">&bull;</span>
-            <span class="ingest-badge-item">Google Drive</span>
-            <span class="ingest-badge-sep">&bull;</span>
-            <span class="ingest-badge-item">MP4 / MOV / WebM</span>
-          </div>
+        <div class="ws-composer-head">
+          <h2 class="ws-composer-title">Proyek <span class="ws-composer-serif">baru</span></h2>
+          <span class="ws-composer-hint">Tempel tautan, cari YouTube, atau seret video MP4</span>
         </div>
 
         <!-- Unified Omni-Input Bar (URL & File in ONE Bar) -->
@@ -449,7 +119,7 @@
                 id="url-input"
                 name="url"
                 class="omni-input-field"
-                placeholder="Tempel link YouTube / Google Drive, atau pilih file video..."
+                placeholder="Tempel link YouTube / Drive..."
                 oninput="onUrlInput(this)"
                 onpaste="onUrlPaste(event)"
                 autocomplete="off"
@@ -471,6 +141,8 @@
 
             <!-- Actions inside the Bar: Attach File, Preset Popover, & Submit Button -->
             <div class="omni-actions">
+              <span class="omni-divider" aria-hidden="true"></span>
+
               <!-- Attach/Browse Trigger Button -->
               <button
                 type="button"
@@ -479,58 +151,64 @@
                 onclick="document.getElementById('file-input').click()"
                 title="Pilih file video dari komputer (MP4, MOV, MKV, WebM)"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="14" height="14" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14" aria-hidden="true">
                   <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
                 </svg>
-                <span class="attach-label">Pilih file</span>
+                <span class="attach-label">File</span>
+              </button>
+
+              <!-- Explore YouTube Drawer Trigger Button -->
+              <button
+                type="button"
+                class="omni-btn-youtube"
+                id="btn-open-yt-drawer"
+                onclick="openYoutubeDrawer()"
+                title="Cari video YouTube atau buka kanal favorit (Ctrl+K)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14" aria-hidden="true">
+                  <rect x="2.5" y="5" width="19" height="14" rx="4"/>
+                  <polygon points="10 9.5 15.5 12 10 14.5 10 9.5" fill="currentColor" stroke="none"/>
+                </svg>
+                <span class="yt-btn-label">YouTube</span>
               </button>
 
               <!-- Preset Pill Popover Trigger & Dropdown -->
               <div class="preset-popover-container" id="preset-popover-container">
                 <!-- Hidden Input for Form Submission -->
-                <input type="hidden" name="preset_id" id="preset_id" value="default" />
+                <input type="hidden" name="preset_id" id="preset_id" value="motion:claude_editorial" />
 
                 <button
                   type="button"
-                  class="preset-pill-trigger"
+                  class="preset-pill-trigger is-motion-selected"
                   id="preset-pill-trigger"
                   onclick="togglePresetPopover(event)"
                   aria-expanded="false"
                   aria-haspopup="dialog"
-                  title="Pilih format gaya visual hook & subtitle klip"
+                  title="Pilih gaya visual"
                 >
-                  <span class="preset-pill-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
-                      <rect x="3" y="3" width="18" height="18" rx="2"/>
-                      <path d="M3 9h18"/>
-                      <path d="M9 21V9"/>
-                    </svg>
-                  </span>
-                  <span class="preset-pill-label">Gaya:</span>
-                  <strong id="preset-selected-name" class="preset-selected-name">Bawaan</strong>
+                  <span class="preset-trigger-dot" aria-hidden="true"></span>
+                  <strong id="preset-selected-name" class="preset-selected-name">Claude Editorial</strong>
                   <svg class="preset-pill-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"/>
                   </svg>
                 </button>
 
-                <!-- Popover Panel with Visual Preset Cards -->
-                <div class="preset-popover-panel" id="preset-popover-panel" style="display: none;" role="dialog" aria-label="Pilih Gaya Visual Klip">
+                <!-- Popover Panel with Bespoke Theme Specimens -->
+                <div class="preset-popover-panel" id="preset-popover-panel" style="display: none;" role="dialog" aria-label="Gaya visual">
                   <div class="preset-popover-head">
                     <div class="preset-popover-title-row">
-                      <span class="preset-popover-title">Pilih Gaya Visual Klip</span>
+                      <span class="preset-popover-title">Gaya visual</span>
                       <button type="button" class="preset-popover-close" onclick="closePresetPopover()" aria-label="Tutup pilihan gaya">&times;</button>
                     </div>
-                    <p class="preset-popover-desc">Gaya hook, subtitle karaoke &amp; framing 9:16 diterapkan otomatis. Bisa disesuaikan lagi per klip di editor.</p>
                   </div>
-                  <div class="preset-gallery" id="preset-gallery" role="radiogroup" aria-label="Daftar gaya visual"></div>
+                  <div class="preset-popover-scroll">
+                    <div class="preset-gallery preset-gallery-motion" id="motion-preset-gallery" role="radiogroup" aria-label="Daftar gaya visual"></div>
+                  </div>
                 </div>
               </div>
 
               <!-- Primary Submit Button -->
               <button type="submit" class="btn btn-primary omni-btn-submit" id="btn-submit">
-                <svg class="submit-spark-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-                  <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z"/>
-                </svg>
                 <span>Buat klip</span>
                 <svg class="submit-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="9 18 15 12 9 6"/>
@@ -572,353 +250,275 @@
           <div id="file-box"></div>
         </div>
       </form>
-    </section>
+      <div class="ws-recent-microbar" id="ws-recent-microbar" style="display: none;" aria-live="polite"></div>
+            </div><!-- /.ws-stage-compose -->
 
-    <!-- Active Queue Strip -->
-    <section id="active-queue-strip" class="card" role="status" aria-live="polite" style="display: none; padding: var(--sp-4);">
-      <div class="queue-head">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span class="live-dot" aria-hidden="true" style="background: var(--warn);"></span>
-          <h2 style="font-size: 15px; font-weight: 700; margin: 0;">Antrean Aktif (<span id="queue-count">0</span>)</h2>
-        </div>
-        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-3);">Refresh tiap 5s</span>
-      </div>
-      <div id="queue-items-container">
-        <!-- Rendered via JS -->
-      </div>
-    </section>
+            <!-- Live Animated 9:16 Cinema Preview -->
+            <div class="ws-stage-reel-col" aria-label="Pratinjau gaya motion langsung">
+              <div class="ws-live-stage" id="ws-live-stage" data-theme="claude_editorial" data-beat="0" data-beat-style="serif">
+                <div class="ws-stage-ambient" id="ws-stage-ambient"></div>
+                <img class="ws-stage-thumb" id="ws-stage-thumb" alt="" aria-hidden="true" />
+                <div class="ws-stage-veil" aria-hidden="true"></div>
+                <div class="ws-stage-grain" aria-hidden="true"></div>
+                <div class="ws-stage-letterbox-top" aria-hidden="true"></div>
+                <div class="ws-stage-letterbox-bottom" aria-hidden="true"></div>
+                <div class="ws-stage-video-label" id="ws-stage-video-label"></div>
+                <div class="ws-stage-kinetic" id="ws-stage-kinetic">
+                  <span class="ws-stage-k-top" id="ws-stage-k-top">BUKAN</span>
+                  <span class="ws-stage-k-hero" id="ws-stage-k-hero">sesimpel</span>
+                </div>
+                <div class="ws-stage-scrubber" aria-hidden="true">
+                  <div class="ws-stage-scrubber-fill" id="ws-stage-scrubber-fill"></div>
+                </div>
+              </div>
+              <div class="ws-stage-caption">
+                <span class="ws-stage-live-dot" aria-hidden="true"></span>
+                <span id="ws-stage-theme-label">Pratinjau &middot; Claude Editorial</span>
+              </div>
+            </div>
+          </div><!-- /.ws-stage-grid -->
+        </section>
+      </div><!-- /.cockpit-workspace-main -->
+    </div><!-- /.cockpit-workspace-layout -->
+  </main>
 
-    <!-- Riwayat Sesi (Project Library) Section -->
-    <section class="card library-card" id="library" aria-label="Riwayat sesi">
-      <div class="library-head">
-        <div>
-          <span class="eyebrow">Pustaka Studio</span>
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- Slide-Over Drawer: Riwayat Sesi Proyek -->
+  <div id="history-drawer" class="yt-drawer-backdrop history-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="library-heading" aria-hidden="true" onclick="handleHistoryDrawerBackdropClick(event)">
+    <section class="yt-drawer-panel history-drawer-panel ws-library" id="library" aria-label="Riwayat sesi">
+      <div class="yt-drawer-head history-drawer-head">
+        <div class="yt-drawer-head-text">
           <div class="library-title-row">
-            <h2 class="library-heading" id="library-heading">Riwayat sesi</h2>
+            <h2 class="yt-drawer-title library-heading" id="library-heading">Riwayat sesi</h2>
             {% set active_count = sessions|selectattr('status', 'in', ['running', 'processing', 'queued'])|list|length %}
             <span class="library-active-badge" id="library-active-badge" style="{% if active_count == 0 %}display: none;{% endif %}">
               <span class="pill-live-dot" aria-hidden="true"></span>
               <span><strong id="library-active-count">{{ active_count }}</strong> aktif</span>
             </span>
           </div>
-          <p class="library-desc">Koleksi proyek video, status klip siap render, dan arsip pemrosesan darkroom.</p>
+          <div class="ws-metrics-inline" role="status" aria-label="Ringkasan pustaka proyek">
+            <span><strong class="mono" id="stat-total-sessions">{{ sessions|length }}</strong> sesi</span>
+            <span class="ws-metric-dot" aria-hidden="true">&middot;</span>
+            <span><strong class="mono" id="stat-total-clips">{{ sessions | sum(attribute='total_clips') }}</strong> klip</span>
+            <span class="ws-metric-dot" aria-hidden="true">&middot;</span>
+            <span class="is-ready"><strong class="mono" id="stat-rendered-clips">{{ sessions | sum(attribute='rendered_clips') }}</strong> siap</span>
+          </div>
         </div>
+        <button type="button" class="yt-drawer-close" onclick="closeHistoryDrawer()" aria-label="Tutup riwayat sesi">&times;</button>
+      </div>
 
-        <!-- Ringkasan chip ringkas 1 baris -->
-        <div class="library-summary-strip" role="status" aria-label="Ringkasan pustaka proyek">
-          <div class="summary-chip">
-            <span class="chip-label">Total Sesi</span>
-            <span class="chip-value mono" id="stat-total-sessions">{{ sessions|length }}</span>
+      <!-- Drawer controls: search + bulk + filter status -->
+      <div class="history-drawer-controls">
+        <div class="cockpit-controls">
+          <div class="search-box-wrap">
+            <label for="session-search" class="visually-hidden">Cari proyek atau video</label>
+            <span class="search-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input type="text" id="session-search" class="session-search" placeholder="Cari nama video atau ID..." aria-label="Cari proyek berdasarkan nama video atau ID" oninput="filterSessions()" />
           </div>
-          <span class="chip-sep" aria-hidden="true">/</span>
-          <div class="summary-chip">
-            <span class="chip-label">Total Klip</span>
-            <span class="chip-value mono" id="stat-total-clips">{{ sessions | sum(attribute='total_clips') }}</span>
+
+          <div class="bulk-toolbar" id="bulk-toolbar" style="{% if not sessions %}display: none;{% endif %}">
+            <label class="select-all-label" for="check-all">
+              <input type="checkbox" id="check-all" class="custom-checkbox" onchange="toggleSelectAll(this)" />
+              <span>Pilih semua</span>
+            </label>
+            <span class="selected-count-badge" id="selected-count-badge" style="display: none;">0 dipilih</span>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-clear-selection" onclick="clearSelection()" style="display: none;">Batal</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-bulk-delete" onclick="deleteSelectedSessions()" style="display: none;">
+              Hapus (<span id="btn-count">0</span>)
+            </button>
           </div>
-          <span class="chip-sep" aria-hidden="true">/</span>
-          <div class="summary-chip">
-            <span class="chip-label">Klip Siap Render</span>
-            <span class="chip-value mono is-ready" id="stat-rendered-clips">{{ sessions | sum(attribute='rendered_clips') }}</span>
+
+          <div class="filter-chips" role="group" aria-label="Filter status proyek">
+            <button type="button" class="filter-chip active" data-filter="all" onclick="setStatusFilter('all')">
+              <span>Semua</span> <span class="filter-chip-count" id="chip-count-all">{{ sessions|length }}</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="processing" onclick="setStatusFilter('processing')">
+              <span class="status-dot is-processing" aria-hidden="true"></span>
+              <span>Proses</span> <span class="filter-chip-count" id="chip-count-processing">0</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="ready" onclick="setStatusFilter('ready')">
+              <span class="status-dot is-ready" aria-hidden="true"></span>
+              <span>Selesai</span> <span class="filter-chip-count" id="chip-count-ready">0</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="failed" onclick="setStatusFilter('failed')">
+              <span class="status-dot is-failed" aria-hidden="true"></span>
+              <span>Gagal</span> <span class="filter-chip-count" id="chip-count-failed">0</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- Cockpit controls: search + select all + filter status in ONE bar -->
-      <div class="cockpit-controls">
-        <div class="search-box-wrap">
-          <label for="session-search" class="visually-hidden">Cari proyek atau video</label>
-          <span class="search-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </span>
-          <input type="text" id="session-search" class="session-search" placeholder="Cari nama video atau ID..." aria-label="Cari proyek berdasarkan nama video atau ID" oninput="filterSessions()" />
-        </div>
-
-        <!-- Bulk action toolbar -->
-        <div class="bulk-toolbar" id="bulk-toolbar" style="{% if not sessions %}display: none;{% endif %}">
-          <label class="select-all-label" for="check-all">
-            <input type="checkbox" id="check-all" class="custom-checkbox" onchange="toggleSelectAll(this)" />
-            <span>Pilih semua</span>
-          </label>
-          <span class="selected-count-badge" id="selected-count-badge" style="display: none;">0 dipilih</span>
-          <button type="button" class="btn btn-sm btn-secondary" id="btn-clear-selection" onclick="clearSelection()" style="display: none;">Batal</button>
-          <button type="button" class="btn btn-sm btn-danger" id="btn-bulk-delete" onclick="deleteSelectedSessions()" style="display: none;">
-            Hapus (<span id="btn-count">0</span>)
-          </button>
-        </div>
-
-        <div class="filter-chips" role="group" aria-label="Filter status proyek">
-          <button type="button" class="filter-chip active" data-filter="all" onclick="setStatusFilter('all')">
-            <span>Semua</span> <span class="filter-chip-count" id="chip-count-all">{{ sessions|length }}</span>
-          </button>
-          <button type="button" class="filter-chip" data-filter="processing" onclick="setStatusFilter('processing')">
-            <span class="status-dot is-processing" aria-hidden="true"></span>
-            <span>Proses</span> <span class="filter-chip-count" id="chip-count-processing">0</span>
-          </button>
-          <button type="button" class="filter-chip" data-filter="ready" onclick="setStatusFilter('ready')">
-            <span class="status-dot is-ready" aria-hidden="true"></span>
-            <span>Selesai</span> <span class="filter-chip-count" id="chip-count-ready">0</span>
-          </button>
-          <button type="button" class="filter-chip" data-filter="failed" onclick="setStatusFilter('failed')">
-            <span class="status-dot is-failed" aria-hidden="true"></span>
-            <span>Gagal</span> <span class="filter-chip-count" id="chip-count-failed">0</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Project Library Grid -->
-      <div class="history-list project-library-grid{% if sessions|length == 1 %} is-single-visible{% endif %}" id="sessions-container">
-        {% for s in sessions %}
-        <article class="history-item project-card{% if s.status in ['running', 'processing'] %} is-running{% elif s.status == 'queued' %} is-queued{% elif s.status in ['failed', 'error'] %} is-failed{% endif %}" id="session-card-{{ s.id }}" data-search="{{ ((s.source_name or '') ~ ' ' ~ (s.channel_name or '') ~ ' ' ~ (s.source_url or '') ~ ' ' ~ s.id[:8])|lower }}" data-status="{{ s.status }}" data-stage="{{ s.stage or '' }}" data-progress="{{ s.progress if s.progress is not none else '' }}" data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}">
-          <!-- Poster / Darkroom Placeholder -->
-          <div class="project-poster-wrap" onclick="toggleItemSelect('{{ s.id }}')">
-            {% if s.poster_url %}
-            <img src="{{ s.poster_url }}" alt="Poster {{ (s.source_name or s.source_url or s.id[:8])|e }}" class="project-poster-img" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
-            {% endif %}
-            <div class="project-poster-placeholder" style="{% if s.poster_url %}display: none;{% else %}display: flex;{% endif %}">
-              <div class="darkroom-grid-overlay" aria-hidden="true"></div>
-              {% if s.status in ['running', 'processing'] %}
-              <div class="poster-live-overlay" aria-hidden="true">
-                <span class="poster-radar-dot"></span>
-                <span>SEDANG PROSES</span>
+      <!-- Drawer scrollable body -->
+      <div class="yt-drawer-body history-drawer-body">
+        <div class="history-list project-library-grid" id="sessions-container">
+          {% for s in sessions %}
+          <article class="history-item project-card{% if s.status in ['running', 'processing'] %} is-running{% elif s.status == 'queued' %} is-queued{% elif s.status in ['failed', 'error'] %} is-failed{% endif %}" id="session-card-{{ s.id }}" data-search="{{ ((s.source_name or '') ~ ' ' ~ (s.channel_name or '') ~ ' ' ~ (s.source_url or '') ~ ' ' ~ s.id[:8])|lower }}" data-status="{{ s.status }}" data-stage="{{ s.stage or '' }}" data-progress="{{ s.progress if s.progress is not none else '' }}" data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}">
+            <div class="project-poster-wrap" onclick="toggleItemSelect('{{ s.id }}')">
+              {% if s.poster_url %}
+              <img src="{{ s.poster_url }}" alt="Poster {{ (s.source_name or s.source_url or s.id[:8])|e }}" class="project-poster-img" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+              {% endif %}
+              <div class="project-poster-placeholder" style="{% if s.poster_url %}display: none;{% else %}display: flex;{% endif %}">
+                {% if s.status in ['running', 'processing'] %}
+                <div class="poster-live-overlay" aria-hidden="true">
+                  <span class="poster-radar-dot"></span>
+                  <span>Memproses</span>
+                </div>
+                {% endif %}
+                <div class="poster-slate-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="4" width="20" height="16" rx="2.5"/>
+                    <polygon points="10 9 16 12 10 15 10 9"/>
+                  </svg>
+                </div>
               </div>
-              {% endif %}
-              <div class="poster-slate-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="3" width="20" height="18" rx="2"/>
-                  <line x1="2" y1="9" x2="22" y2="9"/>
-                  <line x1="6" y1="3" x2="6" y2="9"/>
-                  <line x1="10" y1="3" x2="10" y2="9"/>
-                  <line x1="14" y1="3" x2="14" y2="9"/>
-                  <line x1="18" y1="3" x2="18" y2="9"/>
-                  <polygon points="10 13 15 16 10 19 10 13"/>
-                </svg>
+
+              <div class="project-check-wrap" onclick="event.stopPropagation()">
+                <label class="project-check-label" for="cb-{{ s.id }}">
+                  <input type="checkbox" id="cb-{{ s.id }}" class="custom-checkbox session-checkbox" value="{{ s.id }}"
+                         data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}" onchange="onItemCheckChange(this)" />
+                  <span class="visually-hidden">Pilih sesi {{ (s.source_name or s.source_url or s.id[:8])|e }}</span>
+                </label>
               </div>
-              <span class="poster-source-type mono">{{ s.source_type|upper if s.source_type else 'VIDEO' }}</span>
-            </div>
 
-            <!-- Checkbox overlay -->
-            <div class="project-check-wrap" onclick="event.stopPropagation()">
-              <label class="project-check-label" for="cb-{{ s.id }}">
-                <input type="checkbox" id="cb-{{ s.id }}" class="custom-checkbox session-checkbox" value="{{ s.id }}"
-                       data-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}" onchange="onItemCheckChange(this)" />
-                <span class="visually-hidden">Pilih sesi {{ (s.source_name or s.source_url or s.id[:8])|e }}</span>
-              </label>
-            </div>
-
-            <!-- Status Pill badge -->
-            <div class="project-badge-wrap">
-              {% if s.status in ['running', 'processing'] %}
-              <span class="pill pill-running status-pill-text is-live" title="Sesi sedang aktif dikerjakan">
-                <span class="pill-live-dot" aria-hidden="true"></span>
-                <span class="pill-label-text">PROSES</span>
-              </span>
-              {% elif s.status == 'queued' %}
-              <span class="pill pill-queued status-pill-text" title="Menunggu antrean worker">
-                <span class="pill-queued-dot" aria-hidden="true"></span>
-                <span class="pill-label-text">ANTRE</span>
-              </span>
-              {% elif s.status in ['failed', 'error'] %}
-              <span class="pill pill-failed status-pill-text" title="{{ s.message or s.error or 'Gagal diproses' }}">GAGAL</span>
-              {% else %}
-              <span class="pill pill-{{ s.status }} status-pill-text">{{ {'done':'Selesai','succeeded':'Selesai','completed':'Selesai','finished':'Selesai','canceled':'Dibatalkan','cancelled':'Dibatalkan'}.get(s.status, s.status) }}</span>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Card Body -->
-          <div class="project-card-body" onclick="toggleItemSelect('{{ s.id }}')">
-            <div class="project-card-meta">
-              <code class="mono project-id" title="Job ID: {{ s.id }}">#{{ s.id[:8] }}</code>
-              <span class="meta-dot" aria-hidden="true">&bull;</span>
-              <span class="session-date mono-date" data-ts="{{ s.created_at }}">memuat...</span>
-              <span class="meta-dot" aria-hidden="true">&bull;</span>
-              <span class="poster-source-type mono" style="position: static; padding: 1px 6px; font-size: 10px;">{{ s.source_type|upper if s.source_type else 'URL' }}</span>
-              {% if s.channel_name %}
-              <span class="meta-dot" aria-hidden="true">&bull;</span>
-              <span class="project-channel-name" title="Channel: {{ s.channel_name }}">{{ s.channel_name }}</span>
-              {% endif %}
-            </div>
-
-            <h2 class="project-title" title="{{ s.source_name or s.source_url }}">
-              {{ s.source_name or s.source_url }}
-            </h2>
-
-            {% if s.status in ['running', 'processing'] %}
-            {% set working_pct = (((s.progress or 0.15) * 100) | round(0) | int) if s.progress else 15 %}
-            <div class="project-stats-meter is-working">
-              <div class="project-clips-info">
-                <span class="clips-label is-stage-label">
-                  <span class="spinner-inline" aria-hidden="true"></span>
-                  <span class="stage-text">{{ {'download':'Mengunduh video sumber','downloading':'Mengunduh video sumber','captions':'Memproses subtitle YouTube','probe':'Membaca metadata video','transcribe':'Transkripsi audio Whisper','transcribing':'Transkripsi audio Whisper','analyze':'Menganalisis momen viral AI','curating':'Kurasi momen viral','clipping':'Memotong klip','render':'Merender klip kandidat','rendering':'Merender klip kandidat'}.get((s.stage or '')|lower, s.message or 'Sedang memproses video...') }}</span>
+              <div class="project-badge-wrap">
+                {% if s.status in ['running', 'processing'] %}
+                <span class="pill pill-running status-pill-text is-live" title="Sesi sedang aktif dikerjakan">
+                  <span class="pill-live-dot" aria-hidden="true"></span>
+                  <span class="pill-label-text">Proses</span>
                 </span>
-                <span class="clips-ratio mono is-stage-ratio">{{ working_pct }}%</span>
-              </div>
-              <div class="project-meter-bar is-working-bar" role="progressbar" aria-valuenow="{{ working_pct }}" aria-valuemin="0" aria-valuemax="100">
-                <div class="project-meter-fill is-working-fill" style="width: {{ working_pct }}%;"></div>
-              </div>
-            </div>
-            {% elif s.status == 'queued' %}
-            <div class="project-stats-meter is-queued">
-              <div class="project-clips-info">
-                <span class="clips-label is-stage-label">Menunggu antrean pemrosesan...</span>
-                <span class="clips-ratio mono">ANTRE</span>
-              </div>
-              <div class="project-meter-bar is-queued-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-                <div class="project-meter-fill is-queued-fill" style="width: 100%;"></div>
+                {% elif s.status == 'queued' %}
+                <span class="pill pill-queued status-pill-text" title="Menunggu antrean worker">
+                  <span class="pill-queued-dot" aria-hidden="true"></span>
+                  <span class="pill-label-text">Antre</span>
+                </span>
+                {% elif s.status in ['failed', 'error'] %}
+                <span class="pill pill-failed status-pill-text" title="{{ s.message or s.error or 'Gagal diproses' }}">Gagal</span>
+                {% else %}
+                <span class="pill pill-{{ s.status }} status-pill-text">{{ {'done':'Selesai','succeeded':'Selesai','completed':'Selesai','finished':'Selesai','canceled':'Dibatalkan','cancelled':'Dibatalkan'}.get(s.status, s.status) }}</span>
+                {% endif %}
               </div>
             </div>
-            {% elif s.status in ['failed', 'error', 'canceled', 'cancelled'] %}
-            {% set is_canc = s.status in ['canceled', 'cancelled'] %}
-            {% set err_text = s.message or s.error or ('Dibatalkan pengguna' if is_canc else 'Gagal diproses') %}
-            <div class="project-stats-meter is-failed">
-              <div class="project-clips-info">
-                <span class="clips-label is-stage-label {% if is_canc %}text-muted{% else %}text-danger{% endif %}" title="{{ err_text }}">{{ (err_text[:45] ~ '...') if err_text|length > 45 else err_text }}</span>
-                <span class="clips-ratio mono {% if is_canc %}text-muted{% else %}text-danger{% endif %}">{{ 'BATAL' if is_canc else 'GAGAL' }}</span>
-              </div>
-              <div class="project-meter-bar is-failed-bar" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
-                <div class="project-meter-fill is-failed-fill" style="width: 100%;"></div>
-              </div>
-            </div>
-            {% else %}
-            <div class="project-stats-meter">
-              <div class="project-clips-info">
-                <span class="clips-label">Klip siap render</span>
-                <span class="clips-ratio mono"><strong class="card-rendered-count">{{ s.rendered_clips }}</strong>/<span class="card-total-count">{{ s.total_clips }}</span></span>
-              </div>
-              <div class="project-meter-bar" role="progressbar" aria-valuenow="{{ s.rendered_clips }}" aria-valuemin="0" aria-valuemax="{{ s.total_clips }}">
-                <div class="project-meter-fill" style="width: {{ ((s.rendered_clips / s.total_clips * 100) | round(0) | int) if s.total_clips > 0 else 0 }}%;"></div>
-              </div>
-            </div>
-            {% endif %}
-          </div>
 
-          <!-- Card Actions -->
-          <div class="project-card-actions" onclick="event.stopPropagation()">
-            {% if s.status in ['running', 'processing', 'queued', 'leased'] %}
-            <button type="button" class="btn btn-sm btn-card-cancel" onclick="cancelSession('{{ s.id }}', this)" title="Batalkan proses sesi ini">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"/>
-                <line x1="15" y1="9" x2="9" y2="15"/>
-                <line x1="9" y1="9" x2="15" y2="15"/>
-              </svg>
-              <span>Batalkan</span>
-            </button>
-            {% elif s.status in ['failed', 'canceled', 'cancelled', 'error'] %}
-            <button type="button" class="btn btn-sm btn-card-retry" onclick="retrySession('{{ s.id }}', this)" title="Coba lagi proses sesi ini">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-              </svg>
-              <span>Coba lagi</span>
-            </button>
-            {% endif %}
-            <a href="/jobs/{{ s.id }}" class="btn btn-sm btn-cockpit-open">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
-                <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-              </svg>
-              <span>Buka</span>
-            </a>
-            <button type="button" class="btn btn-sm btn-card-delete" onclick="deleteSession('{{ s.id }}', '{{ (s.source_name or s.source_url or s.id[:8])|replace('\'', '\\\'')|e }}')" aria-label="Hapus sesi {{ (s.source_name or s.source_url or s.id[:8])|e }}" title="Hapus sesi">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
-                <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>
-              </svg>
-              <span>Hapus</span>
-            </button>
-          </div>
-        </article>
-        {% endfor %}
-      </div>
+            <div class="project-card-body" onclick="toggleItemSelect('{{ s.id }}')" title="ID #{{ s.id[:8] }}">
+              <h2 class="project-title" title="{{ s.source_name or s.source_url }}">
+                {{ s.source_name or s.source_url }}
+              </h2>
 
-      <!-- Empty State -->
-      <div class="empty-state" id="no-history-msg" style="display: {% if sessions %}none{% else %}flex{% endif %};">
-        <div class="empty-state-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="36" height="36">
-            <rect x="2" y="3" width="20" height="18" rx="2"/>
-            <line x1="2" y1="9" x2="22" y2="9"/>
-            <line x1="6" y1="3" x2="6" y2="9"/>
-            <line x1="10" y1="3" x2="10" y2="9"/>
-            <line x1="14" y1="3" x2="14" y2="9"/>
-            <line x1="18" y1="3" x2="18" y2="9"/>
-            <polygon points="10 13 15 16 10 19 10 13"/>
-          </svg>
+              <div class="project-card-meta">
+                {% if s.channel_name %}
+                <span class="project-channel-name" title="Channel: {{ s.channel_name }}">{{ s.channel_name }}</span>
+                <span class="meta-dot" aria-hidden="true">&middot;</span>
+                {% endif %}
+                <span class="session-date mono-date" data-ts="{{ s.created_at }}">memuat...</span>
+              </div>
+
+              {% if s.status in ['running', 'processing'] %}
+              {% set working_pct = (((s.progress or 0.15) * 100) | round(0) | int) if s.progress else 15 %}
+              <div class="project-stats-meter is-working">
+                <div class="project-clips-info">
+                  <span class="clips-label is-stage-label">
+                    <span class="spinner-inline" aria-hidden="true"></span>
+                    <span class="stage-text">{{ {'download':'Mengunduh video sumber','downloading':'Mengunduh video sumber','captions':'Memproses subtitle YouTube','probe':'Membaca metadata video','transcribe':'Transkripsi audio Whisper','transcribing':'Transkripsi audio Whisper','analyze':'Menganalisis momen viral AI','curating':'Kurasi momen viral','clipping':'Memotong klip','render':'Merender klip kandidat','rendering':'Merender klip kandidat'}.get((s.stage or '')|lower, s.message or 'Sedang memproses video...') }}</span>
+                  </span>
+                  <span class="clips-ratio mono is-stage-ratio">{{ working_pct }}%</span>
+                </div>
+                <div class="project-meter-bar is-working-bar" role="progressbar" aria-valuenow="{{ working_pct }}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="project-meter-fill is-working-fill" style="width: {{ working_pct }}%;"></div>
+                </div>
+              </div>
+              {% elif s.status == 'queued' %}
+              <div class="project-stats-meter is-queued">
+                <div class="project-clips-info">
+                  <span class="clips-label is-stage-label">Menunggu antrean...</span>
+                </div>
+                <div class="project-meter-bar is-queued-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+                  <div class="project-meter-fill is-queued-fill"></div>
+                </div>
+              </div>
+              {% elif s.status in ['failed', 'error', 'canceled', 'cancelled'] %}
+              {% set is_canc = s.status in ['canceled', 'cancelled'] %}
+              {% set err_raw = (s.message or s.error or 'Dibatalkan pengguna') if is_canc else (s.error or s.message or 'Gagal diproses') %}
+              {% if '10061' in err_raw or 'NewConnectionError' in err_raw or 'Connection refused' in err_raw %}
+                {% set err_short = 'Server LLM lokal tidak aktif' %}
+              {% elif err_raw|length > 44 %}
+                {% set err_short = err_raw[:41] ~ '...' %}
+              {% else %}
+                {% set err_short = err_raw %}
+              {% endif %}
+              <div class="project-stats-meter is-failed">
+                <div class="project-clips-info">
+                  <span class="clips-label is-stage-label {% if is_canc %}text-muted{% else %}text-danger{% endif %}" title="{{ err_raw }}">{{ err_short }}</span>
+                  <span class="clips-ratio mono {% if is_canc %}text-muted{% else %}text-danger{% endif %}">{{ 'Batal' if is_canc else 'Gagal' }}</span>
+                </div>
+                <div class="project-meter-bar is-failed-bar" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+                  <div class="project-meter-fill is-failed-fill" style="width: 100%;"></div>
+                </div>
+              </div>
+              {% else %}
+              <div class="project-stats-meter">
+                <div class="project-clips-info">
+                  <span class="clips-label">Klip siap render</span>
+                  <span class="clips-ratio mono"><strong class="card-rendered-count">{{ s.rendered_clips }}</strong>/<span class="card-total-count">{{ s.total_clips }}</span></span>
+                </div>
+                <div class="project-meter-bar" role="progressbar" aria-valuenow="{{ s.rendered_clips }}" aria-valuemin="0" aria-valuemax="{{ s.total_clips }}">
+                  <div class="project-meter-fill" style="width: {{ ((s.rendered_clips / s.total_clips * 100) | round(0) | int) if s.total_clips > 0 else 0 }}%;"></div>
+                </div>
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="project-card-actions" onclick="event.stopPropagation()">
+              <a href="/jobs/{{ s.id }}" class="btn btn-sm btn-cockpit-open">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
+                  <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                </svg>
+                <span>Buka studio</span>
+              </a>
+              {% if s.status in ['running', 'processing', 'queued', 'leased'] %}
+              <button type="button" class="btn btn-sm btn-card-cancel" onclick="cancelSession('{{ s.id }}', this)" title="Batalkan proses sesi ini">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="15" y1="9" x2="9" y2="15"/>
+                  <line x1="9" y1="9" x2="15" y2="15"/>
+                </svg>
+                <span>Batalkan</span>
+              </button>
+              {% elif s.status in ['failed', 'canceled', 'cancelled', 'error'] %}
+              <button type="button" class="btn btn-sm btn-card-retry" onclick="retrySession('{{ s.id }}', this)" title="Coba lagi proses sesi ini">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">
+                  <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                </svg>
+                <span>Coba lagi</span>
+              </button>
+              {% endif %}
+              <button type="button" class="btn btn-sm btn-card-delete" data-job-id="{{ s.id }}" data-job-title="{{ (s.source_name or s.source_url or s.id[:8])|e }}" onclick="deleteSession(this.getAttribute('data-job-id'), this.getAttribute('data-job-title'))" aria-label="Hapus sesi {{ (s.source_name or s.source_url or s.id[:8])|e }}" title="Hapus sesi">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14" aria-hidden="true">
+                  <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>
+                </svg>
+              </button>
+            </div>
+          </article>
+          {% endfor %}
         </div>
-        <h3>Belum ada riwayat</h3>
-        <p>Mulai dengan menempel link YouTube atau mengunggah file video di panel atas.</p>
-        <button type="button" class="btn btn-sm btn-secondary empty-state-cta" onclick="focusIngestInput()">Mulai buat klip</button>
-      </div>
 
-      <!-- Empty State (Checklist 3 Langkah) -->
-      <div id="cockpit-empty-state" class="empty-state" style="display: {% if sessions %}none{% else %}block{% endif %}; padding: var(--sp-2) 0 var(--sp-4);">
-        <div class="checklist-grid">
-          <div class="check-step" onclick="focusIngestInput()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusIngestInput()">
-            <span class="step-idx">01</span>
-            <h4 class="step-name">Tempel Link / File</h4>
-            <p class="step-desc">Masukkan link YouTube, Google Drive, atau seret file video MP4 ke bar di atas.</p>
-            <span class="step-cta">Mulai isi &rarr;</span>
+        <div class="empty-state ws-dropzone-empty" id="no-history-msg" style="display: {% if sessions %}none{% else %}flex{% endif %};">
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="28" height="28">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
           </div>
-          <div class="check-step" onclick="focusPresetSelect()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusPresetSelect()">
-            <span class="step-idx">02</span>
-            <h4 class="step-name">Pilih Preset Gaya</h4>
-            <p class="step-desc">Tentukan format visual subtitle karaoke animasi dan gaya framing 9:16.</p>
-            <span class="step-cta">Pilih gaya &rarr;</span>
-          </div>
-          <div class="check-step" onclick="focusSubmitBtn()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')focusSubmitBtn()">
-            <span class="step-idx">03</span>
-            <h4 class="step-name">Buat Klip &amp; Render</h4>
-            <p class="step-desc">Jalankan proses AI untuk memilah hook retensi tinggi dan memotong klip.</p>
-            <span class="step-cta">Jalankan proses &rarr;</span>
-          </div>
+          <h3>Belum ada proyek</h3>
+          <p>Tempel link YouTube di atas, cari video lewat tombol YouTube, atau seret file video langsung ke area ini.</p>
+          <button type="button" class="btn btn-sm btn-secondary empty-state-cta" onclick="closeHistoryDrawer(); document.getElementById('file-input').click();">Pilih file video</button>
         </div>
       </div>
     </section>
-      </div><!-- /.cockpit-workspace-main -->
-
-      <aside class="cockpit-workspace-sidebar" id="channels-sidebar-aside" aria-label="Sidebar pantauan channel">
-        <!-- Channel Pantauan / Bookmarks Section -->
-        <section class="card channels-card" id="channels-section" aria-label="Pantauan Channel YouTube">
-          <div class="channels-head">
-            <div>
-              <span class="eyebrow">Kanal Pantauan</span>
-              <div class="channels-title-row">
-                <h2 class="channels-heading" id="channels-heading">Channel YouTube Pantauan</h2>
-                <span class="channels-count-badge" id="channels-count-badge" style="{% if not channels %}display: none;{% endif %}">
-                  <strong id="channels-count">{{ channels|length if channels is defined else 0 }}</strong> channel
-                </span>
-              </div>
-              <p class="channels-desc">Pantau video kreator favorit &amp; 1-klik buat klip.</p>
-            </div>
-            <div class="channels-add-wrap" id="channels-add-wrap">
-              <div class="channels-search-input-box">
-                <span class="channels-search-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                </span>
-                <input type="text" id="channel-add-input" class="channel-add-input" placeholder="Cari nama channel / ketik @handle..." aria-label="Nama, URL, atau handle channel YouTube" oninput="onChannelSearchInput()" onkeydown="handleChannelSearchKeydown(event)" autocomplete="off" />
-                <button type="button" class="channel-search-clear-btn" id="channel-search-clear" onclick="clearChannelSearch()" style="display: none;" title="Hapus pencarian">&times;</button>
-              </div>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-add-channel" onclick="handleChannelAddOrSearch()">
-                <span id="btn-add-channel-label">+ Pantau</span>
-              </button>
-              <div class="channel-search-dropdown" id="channel-search-dropdown" style="display: none;">
-                <div class="channel-search-dropdown-head">
-                  <span class="channel-search-dropdown-title">Hasil Pencarian Channel</span>
-                  <button type="button" class="channel-search-close-btn" onclick="closeChannelSearchDropdown()" title="Tutup">&times;</button>
-                </div>
-                <div class="channel-search-results-list" id="channel-search-results-list">
-                  <!-- Hasil pencarian via JS -->
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Channel Tabs & Video Content -->
-          <div id="channels-content">
-            <!-- Rendered via JS and initialized with SSR data -->
-          </div>
-        </section>
-      </aside>
-    </div><!-- /.cockpit-workspace-layout -->
-  </main>
-
-  <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+  </div>
 
   <!-- Modal Konfirmasi Hapus Sesi (Danger Safety Modal) -->
   <div id="delete-session-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" style="display:none;" onclick="handleDeleteModalBackdropClick(event)">
@@ -978,6 +578,72 @@
     </div>
   </div>
 
+  <!-- Slide-Over Drawer: Jelajahi YouTube (Pencarian Video + Kanal Favorit) -->
+  <div id="yt-explorer-drawer" class="yt-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="yt-drawer-title" aria-hidden="true" onclick="handleYtDrawerBackdropClick(event)">
+    <div class="yt-drawer-panel">
+      <div class="yt-drawer-head">
+        <div class="yt-drawer-head-text">
+          <h2 id="yt-drawer-title" class="yt-drawer-title">Jelajahi YouTube</h2>
+          <p class="yt-drawer-subtitle">Cari video berdasarkan topik atau buka upload terbaru kanal favorit.</p>
+        </div>
+        <button type="button" class="yt-drawer-close" onclick="closeYoutubeDrawer()" aria-label="Tutup panel YouTube">&times;</button>
+      </div>
+
+      <div class="yt-drawer-search-wrap">
+        <div class="yt-drawer-search-box">
+          <span class="yt-drawer-search-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </span>
+          <input
+            type="text"
+            id="yt-video-search-input"
+            class="yt-drawer-search-input"
+            placeholder="Cari video YouTube... (mis. podcast mindset, naval, AI)"
+            aria-label="Cari video YouTube"
+            autocomplete="off"
+            spellcheck="false"
+            oninput="onYtSearchInput()"
+            onkeydown="handleYtSearchKeydown(event)"
+          />
+          <button type="button" class="yt-search-clear-btn" id="yt-search-clear" onclick="clearYtVideoSearch()" style="display: none;" aria-label="Bersihkan pencarian">&times;</button>
+          <button type="button" class="yt-drawer-search-btn" id="btn-yt-search" onclick="executeYoutubeVideoSearch()">Cari</button>
+        </div>
+      </div>
+
+      <div class="yt-drawer-nav-wrap">
+        <div class="yt-drawer-source-pills" id="yt-source-pills" role="tablist" aria-label="Sumber YouTube"></div>
+
+        <div class="yt-add-channel-inline" id="yt-add-channel-inline" style="display: none;">
+          <input
+            type="text"
+            id="channel-add-input"
+            class="yt-add-channel-input"
+            placeholder="Masukkan @handle atau link channel (mis. @NavalPodcast)..."
+            aria-label="Tambah kanal YouTube favorit"
+            autocomplete="off"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();addChannelBookmark();}"
+          />
+          <button type="button" class="yt-add-channel-submit" id="btn-add-channel" onclick="addChannelBookmark()">
+            <span id="btn-add-channel-label">+ Pantau</span>
+          </button>
+        </div>
+
+        <div class="yt-drawer-subbar">
+          <div class="yt-duration-filters" role="group" aria-label="Filter durasi video">
+            <button type="button" class="yt-dur-chip is-active" data-min-dur="0" onclick="setYtDurationFilter(0)">Semua</button>
+            <button type="button" class="yt-dur-chip" data-min-dur="300" onclick="setYtDurationFilter(300)">&gt; 5 mnt</button>
+            <button type="button" class="yt-dur-chip" data-min-dur="900" onclick="setYtDurationFilter(900)">&gt; 15 mnt</button>
+          </div>
+          <div class="yt-drawer-context-actions" id="yt-drawer-context-actions"></div>
+        </div>
+      </div>
+
+      <div class="yt-drawer-body">
+        <div id="yt-drawer-results" class="yt-drawer-results"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toasts" role="status" aria-live="polite"></div>
 
   <script>
@@ -1016,7 +682,7 @@
           urlInput.removeAttribute('required');
         }
         if (fileChip) fileChip.style.display = 'none';
-        if (attachLabel) attachLabel.textContent = 'Pilih file';
+        if (attachLabel) attachLabel.textContent = 'File';
         if (urlBox) urlBox.style.display = 'flex';
         if (fileBox) fileBox.style.display = 'none';
         if (modeUrl) {
@@ -1129,29 +795,39 @@
       if (target) target.value = cb.checked ? 'true' : 'false';
     }
 
-    // Drag and drop handler on entire ingest bar & panel
+    // Full-stage & ingest drag-and-drop handler (flicker-free counter)
+    const workspaceMain = document.getElementById('workspace-main');
     const ingestPanel = document.getElementById('cockpit-ingest-panel');
     const omniBar = document.getElementById('omni-bar');
-    const dropTargets = [ingestPanel, omniBar].filter(Boolean);
+    const emptyDropzone = document.getElementById('no-history-msg');
+    const dropTargets = [workspaceMain, ingestPanel, omniBar, emptyDropzone].filter(Boolean);
+    let dragDepth = 0;
 
-    dropTargets.forEach(target => {
-      ['dragenter', 'dragover'].forEach(name => {
-        target.addEventListener(name, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (ingestPanel) ingestPanel.classList.add('dragover');
-          if (omniBar) omniBar.classList.add('dragover');
-        });
+    function setDragActive(active) {
+      if (workspaceMain) workspaceMain.classList.toggle('is-drag-active', active);
+      if (ingestPanel) ingestPanel.classList.toggle('dragover', active);
+      if (omniBar) omniBar.classList.toggle('dragover', active);
+      if (emptyDropzone) emptyDropzone.classList.toggle('dragover', active);
+    }
+
+    if (workspaceMain) {
+      workspaceMain.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth++;
+        setDragActive(true);
       });
-      ['dragleave', 'drop'].forEach(name => {
-        target.addEventListener(name, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (ingestPanel) ingestPanel.classList.remove('dragover');
-          if (omniBar) omniBar.classList.remove('dragover');
-        });
+      workspaceMain.addEventListener('dragover', (e) => {
+        e.preventDefault();
       });
-      target.addEventListener('drop', (e) => {
+      workspaceMain.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) setDragActive(false);
+      });
+      workspaceMain.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        setDragActive(false);
         const dt = e.dataTransfer;
         if (dt && dt.files && dt.files.length > 0) {
           const fi = document.getElementById('file-input');
@@ -1161,7 +837,34 @@
           }
         }
       });
-    });
+    } else {
+      dropTargets.forEach(target => {
+        ['dragenter', 'dragover'].forEach(name => {
+          target.addEventListener(name, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragActive(true);
+          });
+        });
+        ['dragleave', 'drop'].forEach(name => {
+          target.addEventListener(name, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragActive(false);
+          });
+        });
+        target.addEventListener('drop', (e) => {
+          const dt = e.dataTransfer;
+          if (dt && dt.files && dt.files.length > 0) {
+            const fi = document.getElementById('file-input');
+            if (fi) {
+              fi.files = dt.files;
+              handleFileSelected(dt.files[0]);
+            }
+          }
+        });
+      });
+    }
 
     // Form submit logic
     const form = document.getElementById('job-form');
@@ -1176,7 +879,7 @@
         const triggerInvalid = (text) => {
           document.querySelectorAll('.btn-generate-video.is-loading, .channel-quick-btn.is-loading').forEach(b => {
             b.classList.remove('is-loading');
-            b.innerHTML = '<span aria-hidden="true">&#9889;</span> <span>Buat Klip</span>';
+            b.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Klip</span>';
           });
           if (omniBar) {
             omniBar.classList.remove('is-invalid');
@@ -1218,9 +921,6 @@
           btn.classList.add('is-loading');
           btn.innerHTML = '<span class="spinner-sm" aria-hidden="true"></span> <span>Memproses...</span>';
         }
-        if (typeof showToast === 'function') {
-          showToast('Membuat proyek klip baru...', 'normal');
-        }
 
         const stayOnHome = form.dataset.stayOnHome === '1';
         delete form.dataset.stayOnHome;
@@ -1228,15 +928,12 @@
         const resetSubmitUi = () => {
           document.querySelectorAll('.btn-generate-video.is-loading, .channel-quick-btn.is-loading').forEach(b => {
             b.classList.remove('is-loading');
-            b.innerHTML = '<span aria-hidden="true">&#9889;</span> <span>Buat Klip</span>';
+            b.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Klip</span>';
           });
           if (btn) {
             btn.disabled = false;
             btn.classList.remove('is-loading');
             btn.innerHTML = `
-              <svg class="submit-spark-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-                <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z"/>
-              </svg>
               <span>Buat klip</span>
               <svg class="submit-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="9 18 15 12 9 6"/>
@@ -1265,17 +962,17 @@
               msg.textContent = '';
             }
             if (typeof showToast === 'function') {
-              showToast('Proyek ditambahkan ke antrean! Pantau progresnya di sini.', 'ok');
+              showToast('Proyek ditambahkan ke antrean.', 'ok');
             }
             await syncWorkspaceData();
             return;
           }
           if (msg) {
             msg.style.color = 'var(--accent)';
-            msg.textContent = 'Job dibuat. Membuka studio klip...';
+            msg.textContent = 'Membuka studio klip...';
           }
           if (typeof showToast === 'function') {
-            showToast('Proyek berhasil dibuat! Mengalihkan ke studio...', 'ok');
+            showToast('Proyek dibuat, membuka studio...', 'ok');
           }
           setTimeout(() => { location.href = '/jobs/' + data.job_id; }, 400);
         } catch (err) {
@@ -1302,7 +999,7 @@
     }
     function focusPresetSelect() {
       const activeCard = document.querySelector('.preset-card.active') || document.querySelector('.preset-card');
-      const gallery = document.getElementById('preset-gallery');
+      const gallery = document.getElementById('motion-preset-gallery');
       const target = activeCard || gallery;
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1405,15 +1102,32 @@
     function renderCardStatusBadgeHtml(status) {
       status = status || 'queued';
       if (status === 'running' || status === 'processing') {
-        return '<span class="pill pill-running status-pill-text is-live" title="Sesi sedang aktif dikerjakan"><span class="pill-live-dot" aria-hidden="true"></span><span class="pill-label-text">PROSES</span></span>';
+        return '<span class="pill pill-running status-pill-text is-live" title="Sesi sedang aktif dikerjakan"><span class="pill-live-dot" aria-hidden="true"></span><span class="pill-label-text">Proses</span></span>';
       }
       if (status === 'queued') {
-        return '<span class="pill pill-queued status-pill-text" title="Menunggu antrean worker"><span class="pill-queued-dot" aria-hidden="true"></span><span class="pill-label-text">ANTRE</span></span>';
+        return '<span class="pill pill-queued status-pill-text" title="Menunggu antrean worker"><span class="pill-queued-dot" aria-hidden="true"></span><span class="pill-label-text">Antre</span></span>';
       }
       if (status === 'failed' || status === 'error') {
-        return '<span class="pill pill-failed status-pill-text">GAGAL</span>';
+        return '<span class="pill pill-failed status-pill-text">Gagal</span>';
       }
       return '<span class="pill pill-' + status + ' status-pill-text">' + statusLabel(status) + '</span>';
+    }
+
+    function formatShortError(errMsg) {
+      const s = String(errMsg || '').trim();
+      if (!s) return 'Gagal diproses';
+      if (/10061|NewConnectionError|Connection refused/i.test(s)) {
+        const hostMatch = s.match(/host='([^']+)',\s*port=(\d+)/i) || s.match(/((?:\d{1,3}\.){3}\d{1,3}:\d+|localhost:\d+)/i);
+        const target = hostMatch ? (hostMatch[2] ? (hostMatch[1] + ':' + hostMatch[2]) : hostMatch[1]) : '';
+        return target ? ('Server LLM (' + target + ') tidak aktif') : 'Koneksi ke server LLM ditolak';
+      }
+      if (/401|403|invalid api key|unauthorized/i.test(s)) {
+        return 'API key LLM ditolak (401/403)';
+      }
+      if (/429|rate limit|quota/i.test(s)) {
+        return 'Limit / kuota API LLM tercapai (429)';
+      }
+      return s.length > 44 ? (s.slice(0, 41) + '...') : s;
     }
 
     function renderCardStatsMeterHtml(job) {
@@ -1441,22 +1155,22 @@
       if (status === 'queued') {
         return '' +
           '<div class="project-clips-info">' +
-            '<span class="clips-label is-stage-label">Menunggu antrean pemrosesan...</span>' +
-            '<span class="clips-ratio mono">ANTRE</span>' +
+            '<span class="clips-label is-stage-label">Menunggu antrean...</span>' +
           '</div>' +
           '<div class="project-meter-bar is-queued-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">' +
-            '<div class="project-meter-fill is-queued-fill" style="width:100%;"></div>' +
+            '<div class="project-meter-fill is-queued-fill"></div>' +
           '</div>';
       }
 
       if (status === 'failed' || status === 'error' || status === 'canceled' || status === 'cancelled') {
         const isCanceled = status === 'canceled' || status === 'cancelled';
-        const errMsg = job.message || job.error || (isCanceled ? 'Dibatalkan pengguna' : 'Gagal diproses');
-        const ratioText = isCanceled ? 'BATAL' : 'GAGAL';
+        const errMsg = isCanceled ? (job.message || job.error || 'Dibatalkan pengguna') : (job.error || job.message || 'Gagal diproses');
+        const shortErr = formatShortError(errMsg);
+        const ratioText = isCanceled ? 'Batal' : 'Gagal';
         const textClass = isCanceled ? 'text-muted' : 'text-danger';
         return '' +
           '<div class="project-clips-info">' +
-            '<span class="clips-label is-stage-label ' + textClass + '" title="' + escapeHtmlAttr(errMsg) + '">' + escapeHtmlAttr(errMsg.length > 40 ? errMsg.slice(0, 37) + '...' : errMsg) + '</span>' +
+            '<span class="clips-label is-stage-label ' + textClass + '" title="' + escapeHtmlAttr(errMsg) + '">' + escapeHtml(shortErr) + '</span>' +
             '<span class="clips-ratio mono ' + textClass + '">' + ratioText + '</span>' +
           '</div>' +
           '<div class="project-meter-bar is-failed-bar" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">' +
@@ -1476,12 +1190,8 @@
     }
 
     function renderActiveQueue(activeJobs) {
-      const strip = document.getElementById('active-queue-strip');
-      const countEl = document.getElementById('queue-count');
-      const container = document.getElementById('queue-items-container');
       const activeBadge = document.getElementById('library-active-badge');
       const activeCount = document.getElementById('library-active-count');
-
       if (activeBadge && activeCount) {
         if (activeJobs && activeJobs.length > 0) {
           activeCount.textContent = String(activeJobs.length);
@@ -1489,46 +1199,6 @@
         } else {
           activeBadge.style.display = 'none';
         }
-      }
-
-      if (!activeJobs || activeJobs.length === 0) {
-        if (strip) strip.style.display = 'none';
-        return;
-      }
-
-      if (countEl) countEl.textContent = String(activeJobs.length);
-      if (strip) strip.style.display = 'block';
-
-      if (container) {
-        container.innerHTML = activeJobs.map(job => {
-          const pct = Math.round((job.progress || 0) * 100);
-          const stageName = formatStageText(job.stage, job.status);
-          const title = job.source_name || job.id.substring(0, 8);
-          const statusClass = job.status === 'running' ? 'running' : 'queued';
-          const statusText = job.status === 'running' ? 'Memproses' : 'Menunggu';
-
-          return `
-            <div class="queue-item" id="queue-card-${escapeHtml(job.id)}">
-              <div class="queue-meta">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span class="pill pill-${statusClass}">${statusText}</span>
-                  <span class="queue-name" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <div class="progress" style="flex: 1; max-width: 220px;" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-                    <div class="bar" style="width: ${pct}%;"></div>
-                  </div>
-                  <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-2); min-width: 32px;">${pct}%</span>
-                  <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-3); text-transform: capitalize;">${escapeHtml(stageName)}</span>
-                </div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                <a href="/jobs/${escapeHtml(job.id)}" class="btn btn-sm btn-secondary">Buka</a>
-                <button type="button" class="btn btn-sm btn-ghost" onclick="cancelJob('${escapeHtml(job.id)}', this)">Batalkan</button>
-              </div>
-            </div>
-          `;
-        }).join('');
       }
     }
 
@@ -1724,7 +1394,6 @@
       });
 
       const emptyMsg = document.getElementById('no-history-msg');
-      const checklist = document.getElementById('cockpit-empty-state');
       if (emptyMsg) {
         const ctaBtn = emptyMsg.querySelector('.empty-state-cta');
         if (items.length > 0 && visibleCount === 0) {
@@ -1734,26 +1403,19 @@
           if (h3) h3.textContent = 'Tidak ditemukan';
           if (p) p.textContent = q ? ('Tidak ada sesi yang cocok dengan "' + q + '".') : 'Tidak ada sesi pada filter ini.';
           if (ctaBtn) ctaBtn.style.display = 'none';
-          if (checklist) checklist.style.display = 'none';
         } else if (items.length > 0) {
           emptyMsg.style.display = 'none';
-          if (checklist) checklist.style.display = 'none';
         } else {
           emptyMsg.style.display = 'flex';
           const h3 = emptyMsg.querySelector('h3');
           const p = emptyMsg.querySelector('p');
-          if (h3) h3.textContent = 'Belum ada riwayat';
-          if (p) p.textContent = 'Mulai dengan menempel link YouTube atau mengunggah file video di panel atas.';
+          if (h3) h3.textContent = 'Belum ada proyek';
+          if (p) p.textContent = 'Tempel link YouTube di atas, cari video lewat tombol YouTube, atau seret file video langsung ke area ini.';
           if (ctaBtn) ctaBtn.style.display = 'inline-flex';
-          if (checklist) checklist.style.display = 'block';
         }
       }
 
-      const container = document.getElementById('sessions-container');
-      if (container) {
-        container.classList.toggle('is-single-visible', visibleCount === 1);
-      }
-
+      if (typeof syncEmptyStageState === 'function') syncEmptyStageState();
       updateToolbar();
     }
 
@@ -1805,10 +1467,10 @@
       if (statSessions && statSessions.textContent !== String(remaining)) statSessions.textContent = remaining;
       if (statClips && statClips.textContent !== String(totalClips)) statClips.textContent = totalClips;
       if (statRendered && statRendered.textContent !== String(totalRendered)) statRendered.textContent = totalRendered;
+      if (typeof syncEmptyStageState === 'function') syncEmptyStageState();
 
       const toolbar = document.getElementById('bulk-toolbar');
       const emptyMsg = document.getElementById('no-history-msg');
-      const checklist = document.getElementById('cockpit-empty-state');
       if (remaining === 0) {
         if (toolbar) toolbar.style.display = 'none';
         if (emptyMsg) {
@@ -1816,20 +1478,13 @@
           const h3 = emptyMsg.querySelector('h3');
           const p = emptyMsg.querySelector('p');
           const ctaBtn = emptyMsg.querySelector('.empty-state-cta');
-          if (h3) h3.textContent = 'Belum ada riwayat';
-          if (p) p.textContent = 'Mulai dengan menempel link YouTube atau mengunggah file video di panel atas.';
+          if (h3) h3.textContent = 'Belum ada proyek';
+          if (p) p.textContent = 'Tempel link YouTube di atas, cari video lewat tombol YouTube, atau seret file video langsung ke area ini.';
           if (ctaBtn) ctaBtn.style.display = 'inline-flex';
         }
-        if (checklist) checklist.style.display = 'block';
       } else {
         if (toolbar) toolbar.style.display = '';
         filterSessions();
-      }
-
-      const container = document.getElementById('sessions-container');
-      if (container) {
-        const visibleCards = Array.from(container.querySelectorAll('.project-card')).filter(c => c.style.display !== 'none');
-        container.classList.toggle('is-single-visible', visibleCards.length === 1);
       }
 
       updateFilterCounts();
@@ -2111,8 +1766,8 @@
           liveOverlay = document.createElement('div');
           liveOverlay.className = 'poster-live-overlay';
           liveOverlay.setAttribute('aria-hidden', 'true');
-          liveOverlay.innerHTML = '<span class="poster-radar-dot"></span><span>SEDANG PROSES</span>';
-          placeholder.insertBefore(liveOverlay, placeholder.firstElementChild ? placeholder.firstElementChild.nextSibling : null);
+          liveOverlay.innerHTML = '<span class="poster-radar-dot"></span><span>Memproses</span>';
+          placeholder.insertBefore(liveOverlay, placeholder.firstElementChild);
         }
       } else if (liveOverlay) {
         liveOverlay.remove();
@@ -2129,7 +1784,7 @@
           const wrap = card.querySelector('.project-poster-wrap');
           if (wrap) wrap.insertBefore(img, placeholder);
         }
-        if (img.src !== job.poster_url) {
+        if (img.getAttribute('src') !== job.poster_url) {
           img.src = job.poster_url;
           img.style.display = 'block';
           if (placeholder) placeholder.style.display = 'none';
@@ -2144,29 +1799,32 @@
           titleEl.title = job.source_name;
           card.setAttribute('data-title', escapeHtmlAttr(job.source_name));
           card.setAttribute('data-search', ((job.source_name || '') + ' ' + (job.channel_name || '') + ' ' + (job.source_url || '') + ' ' + (job.id || '')).toLowerCase());
+          const delBtn = card.querySelector('.btn-card-delete');
+          if (delBtn) delBtn.setAttribute('data-job-title', job.source_name);
         }
       }
       if (job.channel_name && !card.querySelector('.project-channel-name')) {
         const metaEl = card.querySelector('.project-card-meta');
         if (metaEl) {
-          const dot = document.createElement('span');
-          dot.className = 'meta-dot';
-          dot.setAttribute('aria-hidden', 'true');
-          dot.innerHTML = '&bull;';
           const chEl = document.createElement('span');
           chEl.className = 'project-channel-name';
           chEl.title = 'Channel: ' + job.channel_name;
           chEl.textContent = job.channel_name;
-          metaEl.appendChild(dot);
-          metaEl.appendChild(chEl);
+          const dot = document.createElement('span');
+          dot.className = 'meta-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          dot.innerHTML = '&middot;';
+          metaEl.insertBefore(dot, metaEl.firstChild);
+          metaEl.insertBefore(chEl, metaEl.firstChild);
         }
       }
 
-      // Actions update (Cancel & Retry buttons)
+      // Actions update (Buka studio, optional Cancel/Retry, Delete icon right)
       const actionsEl = card.querySelector('.project-card-actions');
       if (actionsEl) {
         const canCancel = isRunning || isQueued;
         const canRetry = isFailed || job.status === 'canceled' || job.status === 'cancelled';
+        const delBtn = actionsEl.querySelector('.btn-card-delete');
 
         let cancelBtn = actionsEl.querySelector('.btn-card-cancel');
         if (canCancel && !cancelBtn) {
@@ -2176,7 +1834,8 @@
           cancelBtn.title = 'Batalkan proses sesi ini';
           cancelBtn.onclick = (e) => { e.stopPropagation(); cancelSession(job.id, cancelBtn); };
           cancelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><span>Batalkan</span>';
-          actionsEl.insertBefore(cancelBtn, actionsEl.firstElementChild);
+          if (delBtn) actionsEl.insertBefore(cancelBtn, delBtn);
+          else actionsEl.appendChild(cancelBtn);
         } else if (!canCancel && cancelBtn) {
           cancelBtn.remove();
         }
@@ -2189,12 +1848,8 @@
           retryBtn.title = 'Coba lagi proses sesi ini';
           retryBtn.onclick = (e) => { e.stopPropagation(); retrySession(job.id, retryBtn); };
           retryBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg><span>Coba lagi</span>';
-          const openBtn = actionsEl.querySelector('.btn-cockpit-open');
-          if (openBtn) {
-            actionsEl.insertBefore(retryBtn, openBtn);
-          } else {
-            actionsEl.appendChild(retryBtn);
-          }
+          if (delBtn) actionsEl.insertBefore(retryBtn, delBtn);
+          else actionsEl.appendChild(retryBtn);
         } else if (!canRetry && retryBtn) {
           retryBtn.remove();
         }
@@ -2217,27 +1872,26 @@
       const card = document.createElement('article');
       card.className = 'history-item project-card' + (isRunning ? ' is-running' : (isQueued ? ' is-queued' : (isFailed || isCanceled ? ' is-failed' : '')));
       card.id = 'session-card-' + job.id;
-      const safeTitle = escapeHtmlAttr(job.source_name || job.id || '');
+      const rawTitle = job.source_name || job.id || '';
+      const safeTitle = escapeHtmlAttr(rawTitle);
       const searchKey = ((job.source_name || '') + ' ' + (job.channel_name || '') + ' ' + (job.source_url || '') + ' ' + (job.id || '')).toLowerCase();
       card.setAttribute('data-search', searchKey);
       card.setAttribute('data-status', job.status || 'queued');
       card.setAttribute('data-stage', job.stage || '');
       card.setAttribute('data-progress', String(job.progress == null ? '' : job.progress));
-      card.setAttribute('data-title', safeTitle);
+      card.setAttribute('data-title', rawTitle);
 
       const shortId = (job.id || '').slice(0, 8);
-      const sourceType = (job.source_type || 'VIDEO').toUpperCase();
-
       const posterMarkup = job.poster_url
         ? '<img src="' + escapeHtmlAttr(job.poster_url) + '" alt="Poster ' + safeTitle + '" class="project-poster-img" loading="lazy" onerror="this.style.display=\'none\'; if(this.nextElementSibling) this.nextElementSibling.style.display=\'flex\';" />'
         : '';
       const placeholderDisplay = job.poster_url ? 'none' : 'flex';
       const liveOverlayMarkup = (isRunning && !job.poster_url)
-        ? '<div class="poster-live-overlay" aria-hidden="true"><span class="poster-radar-dot"></span><span>SEDANG PROSES</span></div>'
+        ? '<div class="poster-live-overlay" aria-hidden="true"><span class="poster-radar-dot"></span><span>Memproses</span></div>'
         : '';
 
       const cancelMarkup = canCancel
-        ? '<button type="button" class="btn btn-sm btn-card-cancel" onclick="event.stopPropagation(); cancelSession(\'' + job.id + '\', this)" title="Batalkan proses sesi ini">' +
+        ? '<button type="button" class="btn btn-sm btn-card-cancel" onclick="event.stopPropagation(); cancelSession(\'' + escapeHtmlAttr(job.id) + '\', this)" title="Batalkan proses sesi ini">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true">' +
               '<circle cx="12" cy="12" r="10"/>' +
               '<line x1="15" y1="9" x2="9" y2="15"/>' +
@@ -2248,7 +1902,7 @@
         : '';
 
       const retryMarkup = canRetry
-        ? '<button type="button" class="btn btn-sm btn-card-retry" onclick="event.stopPropagation(); retrySession(\'' + job.id + '\', this)" title="Coba lagi proses sesi ini">' +
+        ? '<button type="button" class="btn btn-sm btn-card-retry" onclick="event.stopPropagation(); retrySession(\'' + escapeHtmlAttr(job.id) + '\', this)" title="Coba lagi proses sesi ini">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
               '<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>' +
             '</svg>' +
@@ -2261,27 +1915,20 @@
       const meterMarkup = renderCardStatsMeterHtml(job);
 
       card.innerHTML =
-        '<div class="project-poster-wrap" onclick="toggleItemSelect(\'' + job.id + '\')">' +
+        '<div class="project-poster-wrap" onclick="toggleItemSelect(\'' + escapeHtmlAttr(job.id) + '\')">' +
           posterMarkup +
           '<div class="project-poster-placeholder" style="display:' + placeholderDisplay + ';">' +
-            '<div class="darkroom-grid-overlay" aria-hidden="true"></div>' +
             liveOverlayMarkup +
             '<div class="poster-slate-icon" aria-hidden="true">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
-                '<rect x="2" y="3" width="20" height="18" rx="2"/>' +
-                '<line x1="2" y1="9" x2="22" y2="9"/>' +
-                '<line x1="6" y1="3" x2="6" y2="9"/>' +
-                '<line x1="10" y1="3" x2="10" y2="9"/>' +
-                '<line x1="14" y1="3" x2="14" y2="9"/>' +
-                '<line x1="18" y1="3" x2="18" y2="9"/>' +
-                '<polygon points="10 13 15 16 10 19 10 13"/>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+                '<rect x="2" y="4" width="20" height="16" rx="2.5"/>' +
+                '<polygon points="10 9 16 12 10 15 10 9"/>' +
               '</svg>' +
             '</div>' +
-            '<span class="poster-source-type mono">' + sourceType + '</span>' +
           '</div>' +
           '<div class="project-check-wrap" onclick="event.stopPropagation()">' +
-            '<label class="project-check-label" for="cb-' + job.id + '">' +
-              '<input type="checkbox" id="cb-' + job.id + '" class="custom-checkbox session-checkbox" value="' + job.id + '" data-title="' + safeTitle + '" onchange="onItemCheckChange(this)" />' +
+            '<label class="project-check-label" for="cb-' + escapeHtmlAttr(job.id) + '">' +
+              '<input type="checkbox" id="cb-' + escapeHtmlAttr(job.id) + '" class="custom-checkbox session-checkbox" value="' + escapeHtmlAttr(job.id) + '" data-title="' + safeTitle + '" onchange="onItemCheckChange(this)" />' +
               '<span class="visually-hidden">Pilih sesi ' + safeTitle + '</span>' +
             '</label>' +
           '</div>' +
@@ -2289,34 +1936,29 @@
             badgeMarkup +
           '</div>' +
         '</div>' +
-        '<div class="project-card-body" onclick="toggleItemSelect(\'' + job.id + '\')">' +
+        '<div class="project-card-body" onclick="toggleItemSelect(\'' + escapeHtmlAttr(job.id) + '\')" title="ID #' + escapeHtmlAttr(shortId) + '">' +
+          '<h2 class="project-title" title="' + safeTitle + '">' + escapeHtml(rawTitle) + '</h2>' +
           '<div class="project-card-meta">' +
-            '<code class="mono project-id" title="Job ID: ' + job.id + '">#' + shortId + '</code>' +
-            '<span class="meta-dot" aria-hidden="true">&bull;</span>' +
-            '<span class="session-date mono-date" data-ts="' + (job.created_at || '') + '">memuat...</span>' +
-            '<span class="meta-dot" aria-hidden="true">&bull;</span>' +
-            '<span class="poster-source-type mono" style="position:static;padding:1px 6px;font-size:10px;">' + sourceType + '</span>' +
-            (job.channel_name ? '<span class="meta-dot" aria-hidden="true">&bull;</span><span class="project-channel-name" title="Channel: ' + escapeHtmlAttr(job.channel_name) + '">' + escapeHtml(job.channel_name) + '</span>' : '') +
+            (job.channel_name ? '<span class="project-channel-name" title="Channel: ' + escapeHtmlAttr(job.channel_name) + '">' + escapeHtml(job.channel_name) + '</span><span class="meta-dot" aria-hidden="true">&middot;</span>' : '') +
+            '<span class="session-date mono-date" data-ts="' + escapeHtmlAttr(job.created_at || '') + '">memuat...</span>' +
           '</div>' +
-          '<h2 class="project-title" title="' + safeTitle + '">' + escapeHtml(job.source_name || job.id) + '</h2>' +
           '<div class="project-stats-meter' + meterClass + '">' +
             meterMarkup +
           '</div>' +
         '</div>' +
         '<div class="project-card-actions" onclick="event.stopPropagation()">' +
-          cancelMarkup +
-          retryMarkup +
-          '<a href="/jobs/' + job.id + '" class="btn btn-sm btn-cockpit-open">' +
+          '<a href="/jobs/' + escapeHtmlAttr(job.id) + '" class="btn btn-sm btn-cockpit-open">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
               '<path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>' +
             '</svg>' +
-            '<span>Buka</span>' +
+            '<span>Buka studio</span>' +
           '</a>' +
-          '<button type="button" class="btn btn-sm btn-card-delete" onclick="deleteSession(\'' + job.id + '\', \'' + safeTitle + '\')" aria-label="Hapus sesi ' + safeTitle + '" title="Hapus sesi">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" aria-hidden="true">' +
+          cancelMarkup +
+          retryMarkup +
+          '<button type="button" class="btn btn-sm btn-card-delete" data-job-id="' + escapeHtmlAttr(job.id) + '" data-job-title="' + safeTitle + '" onclick="deleteSession(this.getAttribute(\'data-job-id\'), this.getAttribute(\'data-job-title\'))" aria-label="Hapus sesi ' + safeTitle + '" title="Hapus sesi">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14" aria-hidden="true">' +
               '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>' +
             '</svg>' +
-            '<span>Hapus</span>' +
           '</button>' +
         '</div>';
 
@@ -2365,6 +2007,7 @@
         if (hasChanges) {
           refreshStats();
         }
+        renderRecentMicrobar();
 
         if (jobs.length === 0 && !hasAutoFocused) {
           const urlInput = document.getElementById('url-input');
@@ -2383,124 +2026,63 @@
     const fetchJobs = syncWorkspaceData;
     const syncWithApiJobs = syncWorkspaceData;
 
-    const PRESET_FONT_MAP = {
-      'default': 'Manrope',
-      'super_simple': 'Poppins',
-      'simple_boxy': 'Poppins',
-      'subtitles': 'Poppins',
-      'spoken': 'Poppins',
-      'they_are_spoken': 'Poppins',
-      'capcut': 'Montserrat',
-      'hormozi': 'Anton',
-      'cinematic': 'Montserrat',
-      'minimal': 'Inter',
-      'neon_badge': 'Montserrat',
-      'bangers_pop': 'Bangers',
-      'anton_tight': 'Anton',
-      'inter_clean': 'Inter',
-      'jakarta_punch': 'Plus Jakarta Sans',
-      'neon_outline': 'Montserrat',
-      'cinematic_gold': 'Montserrat'
+    const MOTION_PRESET_ITEMS = {{ (motion_presets or []) | tojson }};
+    const MOTION_THEME_META = {
+      claude_editorial: { tagline: 'Dokumenter · serif editorial', glyph: 'Aa', dot: '#F0CF8E' },
+      darkroom_tech:    { tagline: 'HUD gelap · kontras sian tajam', glyph: 'Aa', dot: '#38BDF8' },
+      paper_brutalist:  { tagline: 'Poster cetak · tipografi padat', glyph: 'AA', dot: '#FACC15' },
+      clean_saas:       { tagline: 'Terang modern · aksen indigo', glyph: 'Aa', dot: '#6366F1' },
+      midnight_gold:    { tagline: 'Sinematik noir · aksen emas', glyph: 'Aa', dot: '#E0B15A' },
     };
 
-    function mapFontFamily(fontName, fallback) {
-      const f = (fontName || '').trim();
-      if (!f) return fallback || "'Manrope', sans-serif";
-      const lower = f.toLowerCase();
-      if (lower.includes('bangers')) return "'Bangers', cursive, sans-serif";
-      if (lower.includes('anton')) return "'Anton', sans-serif";
-      if (lower.includes('jakarta')) return "'Plus Jakarta Sans', sans-serif";
-      if (lower.includes('inter')) return "'Inter', sans-serif";
-      if (lower.includes('montserrat')) return "'Montserrat', sans-serif";
-      if (lower.includes('poppins')) return "'Poppins', sans-serif";
-      if (lower.includes('jetbrains')) return "'JetBrains Mono', monospace";
-      if (lower.includes('manrope')) return "'Manrope', sans-serif";
-      return fallback || ("'" + f + "', sans-serif");
-    }
-
-    const DEFAULT_PRESET_ITEMS = [
-      { id: 'default', name: 'Bawaan', style_overrides: { hook: { font_name: 'Manrope' }, subtitle: { font_name: 'Manrope' } } },
-      { id: 'super_simple', name: 'Super Simple', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#FFFFFF', outline_w: 5, outline_color: '#000000', text_transform: 'upper' } } },
-      { id: 'simple_boxy', name: 'Simple Boxy', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#0169EE', outline_w: 0, box: true, text_transform: 'upper' } } },
-      { id: 'subtitles', name: 'Subtitles', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#00E5FF', outline_w: 4, outline_color: '#000000', text_transform: 'upper' } } },
-      { id: 'spoken', name: 'Spoken Green', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#00FF88', outline_w: 5, outline_color: '#000000', text_transform: 'upper' } } },
-      { id: 'they_are_spoken', name: 'They Are Spoken', style_overrides: { hook: { font_name: 'Poppins' }, subtitle: { font_name: 'Poppins', font_size: 75, highlight_color: '#0169EE', outline_w: 0, text_transform: 'upper' } } },
-      { id: 'capcut', name: 'CapCut Modern', style_overrides: { hook: { font_name: 'Montserrat', box_color: '#141824@0.80', box_radius: 24, highlight_color: '#00FF66' }, subtitle: { font_name: 'Montserrat', highlight_color: '#00FF66' } } },
-      { id: 'hormozi', name: 'Alex Hormozi', style_overrides: { hook: { font_name: 'Anton', font_size: 84, highlight_color: '#FFE600', box_color: '#0A0A0A@0.92', box_radius: 16, stroke_w: 3, stroke_color: '#000000' }, subtitle: { font_name: 'Anton', font_size: 76, highlight_color: '#FFE600' } } },
-      { id: 'cinematic', name: 'Cinematic', style_overrides: { hook: { font_name: 'Montserrat', font_size: 76, highlight_color: '#F5C518', box_color: '#080C14@0.88', box_radius: 6, letter_spacing: 2 }, subtitle: { font_name: 'Montserrat', font_size: 72, highlight_color: '#F5C518' } } },
-      { id: 'minimal', name: 'Minimal', style_overrides: { hook: { font_name: 'Inter', font_size: 84, highlight_color: '#FFFFFF', box: false }, subtitle: { font_name: 'Inter', highlight_color: '#FFFFFF' } } },
-      { id: 'neon_badge', name: 'Cyber Neon', style_overrides: { hook: { font_name: 'Montserrat', highlight_color: '#00E5FF', box_color: '#050814@0.92', box_radius: 20 }, subtitle: { font_name: 'Montserrat', highlight_color: '#00E5FF' } } },
-      { id: 'bangers_pop', name: 'Bangers Pop', style_overrides: { hook: { font_name: 'Bangers', font_size: 98, highlight_color: '#FF3CAC', stroke_w: 4, stroke_color: '#000000', box: false, letter_spacing: 1, rotate: -3 }, subtitle: { font_name: 'Bangers', font_size: 88, highlight_color: '#FF3CAC', outline_w: 6, outline_color: '#000000', text_transform: 'upper' } } },
-      { id: 'anton_tight', name: 'Anton Tight', style_overrides: { hook: { font_name: 'Anton', font_size: 94, highlight_color: '#FFD400', box_color: '#101010@0.90', box_radius: 4, stroke_w: 0 }, subtitle: { font_name: 'Anton', font_size: 82, highlight_color: '#FFD400', outline_w: 0, box: true, box_color: '#000000@0.78', text_transform: 'upper' } } },
-      { id: 'inter_clean', name: 'Inter Clean', style_overrides: { hook: { font_name: 'Inter', font_size: 68, font_color: '#111111', highlight_color: '#3B82F6', box: true, box_color: '#FFFFFF@0.95', box_radius: 10 }, subtitle: { font_name: 'Inter', font_size: 70, highlight_color: '#3B82F6', outline_w: 4, outline_color: '#0A0A0A' } } },
-      { id: 'jakarta_punch', name: 'Jakarta Punch', style_overrides: { hook: { font_name: 'Plus Jakarta Sans', font_size: 88, highlight_color: '#FF6B2C', box_color: '#1A0A00@0.85', box_radius: 22, stroke_w: 2, stroke_color: '#000000' }, subtitle: { font_name: 'Plus Jakarta Sans', font_size: 78, highlight_color: '#FF6B2C', outline_w: 4, outline_color: '#000000', text_transform: 'upper' } } },
-      { id: 'neon_outline', name: 'Neon Outline', style_overrides: { hook: { font_name: 'Montserrat', font_size: 82, highlight_color: '#C77DFF', box: false, stroke_w: 5, stroke_color: '#00E5FF', letter_spacing: 2 }, subtitle: { font_name: 'Montserrat', font_size: 84, highlight_color: '#C77DFF', outline_w: 7, outline_color: '#00E5FF', text_transform: 'upper' } } },
-      { id: 'cinematic_gold', name: 'Cinematic Gold', style_overrides: { hook: { font_name: 'Montserrat', font_size: 74, highlight_color: '#D4AF37', box: true, box_color: '#05070D@0.90', box_radius: 2, stroke_w: 2, stroke_color: '#000000', letter_spacing: 3 }, subtitle: { font_name: 'Montserrat', font_size: 72, highlight_color: '#D4AF37', outline_w: 3, outline_color: '#0B0B0B' } } }
-    ];
-
-    const PRESET_META_MAP = {
-      'default': { name: 'Bawaan', tag: 'Standar Dinamis' },
-      'super_simple': { name: 'Super Simple', tag: 'Clean Outline' },
-      'simple_boxy': { name: 'Simple Boxy', tag: 'Blue Box' },
-      'subtitles': { name: 'Subtitles', tag: 'Cyan Outline' },
-      'spoken': { name: 'Spoken Green', tag: 'Hijau Neon' },
-      'they_are_spoken': { name: 'They Are Spoken', tag: 'Biru Modern' },
-      'capcut': { name: 'CapCut Modern', tag: 'Dark Navy' },
-      'hormozi': { name: 'Alex Hormozi', tag: 'Kuning Viral' },
-      'cinematic': { name: 'Cinematic', tag: 'Gold Emas' },
-      'minimal': { name: 'Minimal', tag: 'Tanpa Kotak' },
-      'neon_badge': { name: 'Cyber Neon', tag: 'Cyber Cyan' },
-      'bangers_pop': { name: 'Bangers Pop', tag: 'Comic Pink' },
-      'anton_tight': { name: 'Anton Tight', tag: 'Bold Yellow' },
-      'inter_clean': { name: 'Inter Clean', tag: 'Clean White' },
-      'jakarta_punch': { name: 'Jakarta Punch', tag: 'Orange Punch' },
-      'neon_outline': { name: 'Neon Outline', tag: 'Purple Cyan' },
-      'cinematic_gold': { name: 'Cinematic Gold', tag: 'Gold Luxury' }
-    };
-
-    function parseBoxColorToRgba(val, fallback) {
-      if (!val) return fallback || 'rgba(0,0,0,0.55)';
-      if (typeof val === 'string' && val.includes('@')) {
-        const parts = val.split('@');
-        const hex = parts[0].replace('#', '');
-        const op = parseFloat(parts[1]);
-        if (hex.length === 6) {
-          const r = parseInt(hex.substring(0, 2), 16);
-          const g = parseInt(hex.substring(2, 4), 16);
-          const b = parseInt(hex.substring(4, 6), 16);
-          const alpha = isNaN(op) ? 1 : op;
-          return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
-        }
-      }
-      return val;
-    }
-
-    function selectPreset(presetId) {
-      const pId = presetId || 'default';
+    function selectPreset(presetId, opts) {
+      const defaultMotionId = (Array.isArray(MOTION_PRESET_ITEMS) && MOTION_PRESET_ITEMS[0] && MOTION_PRESET_ITEMS[0].id)
+        ? ('motion:' + MOTION_PRESET_ITEMS[0].id)
+        : 'motion:claude_editorial';
+      const pId = (presetId && String(presetId).startsWith('motion:')) ? String(presetId) : defaultMotionId;
+      const themeId = pId.slice(7);
       const hiddenInput = document.getElementById('preset_id');
       if (hiddenInput) {
         hiddenInput.value = pId;
       }
       let selectedName = '';
-      const cards = document.querySelectorAll('.preset-card');
+      let activeRow = null;
+      const cards = document.querySelectorAll('#motion-preset-gallery .preset-card');
       cards.forEach(c => {
         const isMatch = c.getAttribute('data-preset') === pId;
         c.classList.toggle('active', isMatch);
-        c.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+        c.setAttribute('aria-checked', isMatch ? 'true' : 'false');
         if (isMatch) {
           selectedName = c.getAttribute('data-preset-name') || '';
+          activeRow = c;
         }
       });
+      const panelEl = document.getElementById('preset-popover-panel');
+      if (panelEl && panelEl.contains(document.activeElement) && activeRow && document.activeElement !== activeRow) {
+        activeRow.focus({ preventScroll: true });
+      }
+      const mItem = (MOTION_PRESET_ITEMS || []).find(m => m && m.id === themeId);
+      const themeMeta = MOTION_THEME_META[themeId] || {};
+      const trigger = document.getElementById('preset-pill-trigger');
+      if (trigger) {
+        trigger.classList.add('is-motion-selected');
+        const dotEl = trigger.querySelector('.preset-trigger-dot');
+        if (dotEl) {
+          const pal = (mItem && mItem.palette) ? mItem.palette : {};
+          dotEl.style.background = themeMeta.dot || pal.accent || '#F0CF8E';
+        }
+      }
       const nameEl = document.getElementById('preset-selected-name');
       if (nameEl) {
         if (!selectedName) {
-          const matchMeta = (typeof PRESET_META_MAP !== 'undefined' && PRESET_META_MAP[pId]);
-          selectedName = (pId === 'default') ? 'Bawaan' : (matchMeta ? matchMeta.name : pId);
+          selectedName = mItem ? mItem.name : 'Claude Editorial';
         }
         nameEl.textContent = selectedName;
       }
-      if (typeof closePresetPopover === 'function') {
-        setTimeout(closePresetPopover, 150);
+      syncThemeStageUI(themeId);
+      const keepOpen = opts && opts.keepOpen;
+      if (!keepOpen && panelEl && panelEl.style.display !== 'none' && typeof closePresetPopover === 'function') {
+        setTimeout(closePresetPopover, 120);
       }
     }
 
@@ -2511,13 +2093,18 @@
       if (!panel) return;
       const isHidden = panel.style.display === 'none' || !panel.style.display;
       if (isHidden) {
+        panel.classList.remove('is-flipped-up');
         panel.style.display = 'block';
         if (trigger) {
           trigger.setAttribute('aria-expanded', 'true');
           trigger.classList.add('is-open');
         }
-        const activeCard = panel.querySelector('.preset-card.active') || panel.querySelector('.preset-card');
-        if (activeCard) setTimeout(() => activeCard.focus(), 50);
+        const scrollWrap = panel.querySelector('.preset-popover-scroll');
+        if (scrollWrap) scrollWrap.scrollTop = 0;
+        const rect = panel.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight - 12) {
+          panel.classList.add('is-flipped-up');
+        }
       } else {
         closePresetPopover();
       }
@@ -2526,10 +2113,16 @@
     function closePresetPopover() {
       const panel = document.getElementById('preset-popover-panel');
       const trigger = document.getElementById('preset-pill-trigger');
-      if (panel) panel.style.display = 'none';
+      if (panel) {
+        panel.style.display = 'none';
+        panel.classList.remove('is-flipped-up');
+      }
       if (trigger) {
         trigger.setAttribute('aria-expanded', 'false');
         trigger.classList.remove('is-open');
+      }
+      if (typeof resetThemePreviewOnStage === 'function') {
+        resetThemePreviewOnStage();
       }
     }
 
@@ -2539,25 +2132,51 @@
       if (container && !container.contains(e.target)) {
         closePresetPopover();
       }
-      const channelWrap = document.getElementById('channel-switcher-wrap');
-      if (channelWrap && !channelWrap.contains(e.target)) {
-        if (typeof closeChannelMenu === 'function') closeChannelMenu();
-      }
     });
 
-    // Dismiss popovers or modal on Escape key
+    // Dismiss drawer, popovers, modal on Escape + Ctrl/Cmd+K (YouTube) & Ctrl/Cmd+H (Riwayat)
     document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'k') {
+          e.preventDefault();
+          const drawer = document.getElementById('yt-explorer-drawer');
+          if (drawer && drawer.classList.contains('is-open')) {
+            closeYoutubeDrawer();
+          } else {
+            openYoutubeDrawer();
+          }
+          return;
+        }
+        if (key === 'h') {
+          e.preventDefault();
+          const hDrawer = document.getElementById('history-drawer');
+          if (hDrawer && hDrawer.classList.contains('is-open')) {
+            closeHistoryDrawer();
+          } else {
+            openHistoryDrawer();
+          }
+          return;
+        }
+      }
       if (e.key === 'Escape') {
         const delModal = document.getElementById('delete-session-modal');
         if (delModal && delModal.classList.contains('open')) {
           closeDeleteModal();
           return;
         }
-        const channelMenu = document.getElementById('channel-dropdown-menu');
-        if (channelMenu && channelMenu.style.display !== 'none') {
-          if (typeof closeChannelMenu === 'function') closeChannelMenu();
-          const trigger = document.getElementById('channel-selector-btn');
-          if (trigger) trigger.focus();
+        const hDrawer = document.getElementById('history-drawer');
+        if (hDrawer && hDrawer.classList.contains('is-open')) {
+          closeHistoryDrawer();
+          const hBtn = document.getElementById('btn-open-history-drawer');
+          if (hBtn) hBtn.focus();
+          return;
+        }
+        const drawer = document.getElementById('yt-explorer-drawer');
+        if (drawer && drawer.classList.contains('is-open')) {
+          closeYoutubeDrawer();
+          const btn = document.getElementById('btn-open-yt-drawer');
+          if (btn) btn.focus();
           return;
         }
         const panel = document.getElementById('preset-popover-panel');
@@ -2576,11 +2195,24 @@
         if (pid) selectPreset(pid);
         return;
       }
-      const gallery = cardEl.parentElement;
-      if (!gallery) return;
-      const cards = Array.from(gallery.querySelectorAll('.preset-card'));
+      const panel = document.getElementById('preset-popover-panel') || cardEl.parentElement;
+      if (!panel) return;
+      const cards = Array.from(panel.querySelectorAll('.preset-card'));
       const idx = cards.indexOf(cardEl);
       if (idx === -1) return;
+
+      const sameRowCount = () => {
+        const gal = cardEl.parentElement;
+        const galCards = gal ? Array.from(gal.querySelectorAll('.preset-card')) : [];
+        if (!galCards.length) return 1;
+        let cols = 0;
+        const firstTop = galCards[0].offsetTop;
+        for (let i = 0; i < galCards.length; i++) {
+          if (galCards[i].offsetTop === firstTop) cols++;
+          else break;
+        }
+        return Math.max(1, cols);
+      };
 
       if (e.key === 'ArrowRight') {
         e.preventDefault();
@@ -2588,7 +2220,7 @@
         if (next) {
           next.focus();
           const pid = next.getAttribute('data-preset');
-          if (pid) selectPreset(pid);
+          if (pid) selectPreset(pid, { keepOpen: true });
         }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -2596,222 +2228,74 @@
         if (prev) {
           prev.focus();
           const pid = prev.getAttribute('data-preset');
-          if (pid) selectPreset(pid);
+          if (pid) selectPreset(pid, { keepOpen: true });
         }
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        let cols = 0;
-        const firstTop = cards[0].offsetTop;
-        for (let i = 0; i < cards.length; i++) {
-          if (cards[i].offsetTop === firstTop) cols++;
-          else break;
-        }
-        const step = (cols > 1 && cards.length > cols) ? cols : 1;
+        const cols = sameRowCount();
+        const step = cols > 1 ? cols : 1;
         const target = cards[idx + step] || cards[idx + 1];
         if (target) {
           target.focus();
           const pid = target.getAttribute('data-preset');
-          if (pid) selectPreset(pid);
+          if (pid) selectPreset(pid, { keepOpen: true });
         }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        let cols = 0;
-        const firstTop = cards[0].offsetTop;
-        for (let i = 0; i < cards.length; i++) {
-          if (cards[i].offsetTop === firstTop) cols++;
-          else break;
-        }
-        const step = (cols > 1 && cards.length > cols) ? cols : 1;
+        const cols = sameRowCount();
+        const step = cols > 1 ? cols : 1;
         const target = cards[idx - step] || cards[idx - 1];
         if (target) {
           target.focus();
           const pid = target.getAttribute('data-preset');
-          if (pid) selectPreset(pid);
+          if (pid) selectPreset(pid, { keepOpen: true });
         }
       }
     }
 
-    function renderPresetCards(presetsList, activeId) {
-      const gallery = document.getElementById('preset-gallery');
+    function renderMotionPresetCards(activeId) {
+      const items = Array.isArray(MOTION_PRESET_ITEMS) ? MOTION_PRESET_ITEMS : [];
+      const currentActive = activeId || (document.getElementById('preset_id') ? document.getElementById('preset_id').value : 'motion:claude_editorial') || 'motion:claude_editorial';
+
+      const gallery = document.getElementById('motion-preset-gallery');
       if (!gallery) return;
-
-      const currentActive = activeId || (document.getElementById('preset_id') ? document.getElementById('preset_id').value : 'default') || 'default';
-
-      let items = [];
-      if (Array.isArray(presetsList) && presetsList.length > 0) {
-        if (!presetsList.some(p => p && p.id === 'default')) {
-          items.push({ id: 'default', name: 'Bawaan', style_overrides: {} });
-        }
-        presetsList.forEach(p => {
-          if (p && p.id) {
-            if (p.id === 'default') {
-              if (!items.some(x => x.id === 'default')) items.push(p);
-            } else {
-              items.push(p);
-            }
-          }
-        });
-      } else {
-        items = DEFAULT_PRESET_ITEMS;
+      if (!items.length) {
+        gallery.innerHTML = '';
+        return;
       }
-
-      const DEF_HOOK = {
-        font_size: 64, font_color: '#FFFFFF', highlight_color: '#00FF66',
-        box: true, box_color: '#000000@0.55', box_radius: 18, stroke_w: 0,
-        stroke_color: '#000000', letter_spacing: 0
-      };
-      const DEF_SUB = {
-        font_size: 74, font_color: '#FFFFFF', highlight_color: '#00FF66',
-        outline_w: 0, outline_color: '#000000', box: false
-      };
-
-      let html = '';
-      items.forEach(preset => {
-        const id = preset.id;
-        const ovr = preset.style_overrides || {};
-        const hO = ovr.hook || {};
-        const sO = ovr.subtitle || {};
-
-        const meta = PRESET_META_MAP[id] || { name: preset.name || id, tag: 'Gaya Klip' };
-        const displayName = meta.name;
-        const tag = meta.tag;
-        const isSelected = id === currentActive;
-        const fullPresetName = (id === 'default') ? 'Bawaan' : (preset.name || displayName);
-
-        const hookFontName = hO.font_name || PRESET_FONT_MAP[id] || 'Manrope';
-        const subFontName = sO.font_name || PRESET_FONT_MAP[id] || 'Manrope';
-        const hookFontFamily = mapFontFamily(hookFontName, "'Manrope', sans-serif");
-        const subFontFamily = mapFontFamily(subFontName, "'Manrope', sans-serif");
-
-        // Compute hook styles
-        const hookFs = Math.round(((hO.font_size || DEF_HOOK.font_size) / 64) * 9.5 * 10) / 10;
-        const hookColor = hO.font_color || DEF_HOOK.font_color;
-        const hookHl = hO.highlight_color || DEF_HOOK.highlight_color;
-        const hookHasBox = hO.box !== undefined ? hO.box : DEF_HOOK.box;
-        const hookBoxColor = parseBoxColorToRgba(hO.box_color || DEF_HOOK.box_color, 'rgba(0,0,0,0.55)');
-        const hookRadius = Math.round((hO.box_radius !== undefined ? hO.box_radius : DEF_HOOK.box_radius) * 0.28);
-        const hookStrokeW = hO.stroke_w || 0;
-        const hookStrokeColor = hO.stroke_color || '#000000';
-        const hookLs = hO.letter_spacing ? (hO.letter_spacing * 0.4) + 'px' : 'normal';
-        const hookTransform = hO.text_transform ? ('text-transform:' + hO.text_transform + ';') : '';
-        const hookRotate = hO.rotate ? ('transform:rotate(' + hO.rotate + 'deg);') : '';
-
-        let hookBoxCss = 'font-family:' + hookFontFamily + ';font-size:' + hookFs + 'px;color:' + hookColor + ';letter-spacing:' + hookLs + ';' + hookTransform + hookRotate;
-        if (hookHasBox) {
-          hookBoxCss += 'background:' + hookBoxColor + ';border-radius:' + hookRadius + 'px;';
-          if (id === 'neon_badge') {
-            hookBoxCss += 'border:1px solid rgba(0,229,255,0.4);box-shadow:0 0 6px rgba(0,229,255,0.25);';
-          } else {
-            hookBoxCss += 'border:1px solid rgba(255,255,255,0.08);';
-          }
-        } else {
-          hookBoxCss += 'background:transparent;border:none;';
-        }
-
-        let hookTextStrokeCss = '';
-        if (hookStrokeW > 0) {
-          hookTextStrokeCss = '-webkit-text-stroke:0.5px ' + hookStrokeColor + ';text-shadow:-1px -1px 0 ' + hookStrokeColor + ',1px -1px 0 ' + hookStrokeColor + ',-1px 1px 0 ' + hookStrokeColor + ',1px 1px 0 ' + hookStrokeColor + ';';
-        }
-        if (id === 'hormozi' || id === 'anton_tight') {
-          hookBoxCss += 'font-weight:900;';
-        } else if (id === 'bangers_pop') {
-          hookBoxCss += 'font-weight:400;';
-        } else {
-          hookBoxCss += 'font-weight:800;';
-        }
-
-        // Compute subtitle styles
-        const subFs = Math.round(((sO.font_size || DEF_SUB.font_size) / 74) * 9 * 10) / 10;
-        const subColor = sO.font_color || DEF_SUB.font_color;
-        const subHl = sO.highlight_color || DEF_SUB.highlight_color;
-        const subHasBox = sO.box !== undefined ? sO.box : DEF_SUB.box;
-        const subOutlineW = sO.outline_w !== undefined ? sO.outline_w : DEF_SUB.outline_w;
-        const subOutlineColor = sO.outline_color || DEF_SUB.outline_color;
-        const subTransform = sO.text_transform ? ('text-transform:' + sO.text_transform + ';') : '';
-        const subBoxCss = 'font-family:' + subFontFamily + ';font-size:' + subFs + 'px;' + subTransform;
-
-        let subSampleHtml = '';
-        if (subHasBox) {
-          const sBoxBg = parseBoxColorToRgba(sO.box_color || '#000000@0.75', 'rgba(0,0,0,0.75)');
-          subSampleHtml = '<span style="background:' + sBoxBg + ';color:' + subColor + ';padding:1px 4px;border-radius:3px;">INI </span>' +
-            '<span style="background:' + subHl + ';color:#FFFFFF;padding:1px 5px;border-radius:3px;font-weight:800;">BALIKNYA</span>';
-        } else {
-          let shadowCss = '';
-          if (subOutlineW > 0) {
-            shadowCss = 'text-shadow:-1px -1px 0 ' + subOutlineColor + ',1px -1px 0 ' + subOutlineColor + ',-1px 1px 0 ' + subOutlineColor + ',1px 1px 0 ' + subOutlineColor + ';';
-          }
-          subSampleHtml = '<span style="color:' + subColor + ';' + shadowCss + '">INI </span>' +
-            '<span style="color:' + subHl + ';' + shadowCss + 'font-weight:800;">BALIKNYA</span>';
-        }
-
-        html += '<button type="button" class="preset-card' + (isSelected ? ' active' : '') + '" ' +
-          'id="preset-card-' + id + '" ' +
-          'data-preset="' + id + '" ' +
-          'data-preset-name="' + escapeHtml(fullPresetName) + '" ' +
-          'role="button" ' +
-          'tabindex="0" ' +
-          'aria-pressed="' + (isSelected ? 'true' : 'false') + '" ' +
-          'onclick="selectPreset(\'' + id + '\')" ' +
+      gallery.innerHTML = items.map(mp => {
+        const id = mp.id;
+        const fullPresetId = 'motion:' + id;
+        const name = mp.name || id;
+        const meta = MOTION_THEME_META[id] || {};
+        const tagline = meta.tagline || mp.description || 'Editorial Motion';
+        const glyph = meta.glyph || 'Aa';
+        const isSelected = currentActive === fullPresetId;
+        return '<button type="button" class="preset-card preset-card-motion' + (isSelected ? ' active' : '') + '" ' +
+          'id="preset-card-motion-' + escapeHtml(id) + '" ' +
+          'data-preset="' + escapeHtml(fullPresetId) + '" ' +
+          'data-preset-name="' + escapeHtml(name) + '" ' +
+          'role="radio" tabindex="0" ' +
+          'aria-checked="' + (isSelected ? 'true' : 'false') + '" ' +
+          'onclick="selectPreset(\'' + escapeHtml(fullPresetId) + '\')" ' +
+          'onmouseenter="previewThemeOnStage(\'' + escapeHtml(id) + '\')" ' +
+          'onmouseleave="resetThemePreviewOnStage()" ' +
           'onkeydown="handlePresetKeydown(event, this)">' +
-          '<div class="preset-preview-canvas">' +
-            '<span class="preset-frame-badge" aria-hidden="true">9:16</span>' +
-            '<div class="preset-sample-hook-box" style="' + hookBoxCss + '">' +
-              '<span style="' + hookTextStrokeCss + '">UANG LO </span>' +
-              '<span style="color:' + hookHl + ';' + hookTextStrokeCss + '">80%</span>' +
-            '</div>' +
-            '<div class="preset-sample-sub-box" style="' + subBoxCss + '">' +
-              subSampleHtml +
-            '</div>' +
-          '</div>' +
-          '<div class="preset-card-meta">' +
-            '<div class="preset-card-text">' +
-              '<div class="preset-card-name" title="' + escapeHtml(preset.name || id) + '">' + escapeHtml(displayName) + '</div>' +
-              '<div class="preset-card-tag">' + escapeHtml(tag) + '</div>' +
-            '</div>' +
-            '<div class="preset-check-ico" aria-hidden="true">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="11" height="11"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
-            '</div>' +
-          '</div>' +
+          '<span class="preset-mini-specimen" data-theme="' + escapeHtml(id) + '" aria-hidden="true">' +
+            '<span class="preset-mini-glyph">' + escapeHtml(glyph) + '</span>' +
+          '</span>' +
+          '<span class="preset-card-text">' +
+            '<span class="preset-card-name">' + escapeHtml(name) + '</span>' +
+            '<span class="preset-card-tag">' + escapeHtml(tagline) + '</span>' +
+          '</span>' +
+          '<span class="preset-check-ico" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+          '</span>' +
         '</button>';
-      });
-
-      gallery.innerHTML = html;
-      selectPreset(currentActive);
-      if (!gallery.__wheelBound) {
-        gallery.__wheelBound = true;
-        gallery.addEventListener('wheel', (e) => {
-          if (gallery.scrollWidth > gallery.clientWidth && gallery.scrollHeight <= gallery.clientHeight + 4) {
-            if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) {
-              gallery.scrollLeft += e.deltaY;
-              e.preventDefault();
-            }
-          }
-        }, { passive: false });
-      }
+      }).join('');
     }
 
     async function loadPresetsAndCampaigns() {
-      try {
-        const pRes = await fetch('/api/presets');
-        if (pRes.ok) {
-          const apiPresets = await pRes.json();
-          const pInput = document.getElementById('preset_id');
-          const curVal = (pInput && pInput.value) ? pInput.value : 'default';
-          if (apiPresets && apiPresets.length > 0) {
-            const mergedMap = new Map();
-            DEFAULT_PRESET_ITEMS.forEach(p => mergedMap.set(p.id, p));
-            apiPresets.forEach(p => {
-              if (p && p.id && mergedMap.has(p.id)) {
-                mergedMap.set(p.id, Object.assign({}, mergedMap.get(p.id), p));
-              } else if (p && p.id) {
-                mergedMap.set(p.id, p);
-              }
-            });
-            renderPresetCards(Array.from(mergedMap.values()), curVal);
-          }
-        }
-      } catch (e) {}
-
       try {
         const cRes = await fetch('/api/campaigns');
         if (cRes.ok) {
@@ -2838,524 +2322,608 @@
       onFileInputChange(input);
     }
 
-    function initSysHealth() {
-      const el = document.getElementById('sys-health');
-      if (!el) return;
-
-      let pollTimer = null;
-
-      function renderHealth(d) {
-        const llm = d && d.llm ? d.llm : {};
-        const whisper = d && d.whisper ? d.whisper : {};
-        const queue = d && d.queue ? d.queue : {};
-        const storage = d && d.storage ? d.storage : {};
-
-        const llmOk = Boolean(llm.reachable);
-        const rawModel = String(llm.model || '-').split('?')[0];
-        const llmModel = rawModel.length > 16 ? rawModel.slice(0, 15) + '…' : rawModel;
-        const llmHost = llm.base_url_host || '-';
-        const llmLat = llm.latency_ms != null ? Math.round(llm.latency_ms) + 'ms' : (llmOk ? 'ok' : 'unreachable');
-        const llmTitle = 'Host: ' + llmHost + ', Latensi: ' + llmLat;
-
-        const running = Number(queue.running || 0);
-        const queued = Number(queue.queued || 0);
-        const queueDotCls = running > 0 ? 'sys-dot-yellow' : 'sys-dot-green';
-
-        const freeBytes = Number(storage.disk_free_bytes || 0);
-        const freeGb = (freeBytes / (1024 * 1024 * 1024)).toFixed(1);
-
-        el.innerHTML = [
-          '<div class="sys-chip-row">',
-            '<span class="sys-chip" title="' + esc(llmTitle) + '">',
-              '<span class="sys-dot ' + (llmOk ? 'sys-dot-green' : 'sys-dot-red') + '" aria-hidden="true"></span>',
-              '<span class="sys-label">LLM</span>',
-              '<span class="sys-val">' + esc(llmModel) + '</span>',
-            '</span>',
-            '<span class="sys-chip-sep" aria-hidden="true">&bull;</span>',
-            '<span class="sys-chip" title="Model Whisper: ' + esc(whisper.model || '-') + '">',
-              '<span class="sys-dot sys-dot-green" aria-hidden="true"></span>',
-              '<span class="sys-label">Whisper</span>',
-              '<span class="sys-val">' + esc(whisper.model || '-') + '</span>',
-            '</span>',
-            '<span class="sys-chip-sep" aria-hidden="true">&bull;</span>',
-            '<span class="sys-chip" title="Antrean: ' + queued + ' menunggu, ' + running + ' berjalan">',
-              '<span class="sys-dot ' + queueDotCls + '" aria-hidden="true"></span>',
-              '<span class="sys-label">Antrean</span>',
-              '<span class="sys-val">' + queued + '/' + running + '</span>',
-            '</span>',
-            '<span class="sys-chip-sep" aria-hidden="true">&bull;</span>',
-            '<span class="sys-chip" title="Sisa ruang disk: ' + freeGb + ' GB">',
-              '<span class="sys-dot sys-dot-green" aria-hidden="true"></span>',
-              '<span class="sys-label">Disk</span>',
-              '<span class="sys-val">' + freeGb + ' GB</span>',
-            '</span>',
-          '</div>'
-        ].join('');
+    // --- Permanent Living Studio Stage + Whisper-Quiet Recent Micro-Bar & History Drawer ---
+    function syncEmptyStageState() {
+      const mainEl = document.getElementById('workspace-main');
+      if (mainEl) {
+        mainEl.classList.add('is-empty-stage');
       }
-
-      function renderError() {
-        el.innerHTML = [
-          '<div class="sys-chip-row">',
-            '<span class="sys-chip" title="Gagal memuat status sistem">',
-              '<span class="sys-dot sys-dot-gray" aria-hidden="true"></span>',
-              '<span class="sys-label">Sistem</span>',
-              '<span class="sys-val">tidak tersedia</span>',
-            '</span>',
-          '</div>'
-        ].join('');
-      }
-
-      function esc(s) {
-        return String(s || '').replace(/[&<>"']/g, function(c) {
-          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-      }
-
-      async function fetchHealth() {
-        try {
-          const res = await fetch('/api/system/health');
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const d = await res.json();
-          renderHealth(d);
-        } catch (_) {
-          renderError();
-        }
-      }
-
-      function schedulePoll() {
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = setInterval(function() {
-          if (!document.hidden) {
-            fetchHealth();
-          }
-        }, 60000);
-      }
-
-      document.addEventListener('visibilitychange', function() {
-        if (!document.hidden) {
-          fetchHealth();
-        }
-      });
-
-      fetchHealth();
-      schedulePoll();
+      renderRecentMicrobar();
     }
 
-    // --- Channel Bookmarks State & Methods ---
-    let bookmarkedChannels = {{ (channels or [])|tojson if channels is defined else [] }};
-    let activeChannelId = bookmarkedChannels.length > 0 ? bookmarkedChannels[0].id : null;
+    function openHistoryDrawer() {
+      closeYoutubeDrawer();
+      const drawer = document.getElementById('history-drawer');
+      if (!drawer) return;
+      drawer.classList.add('is-open');
+      drawer.setAttribute('aria-hidden', 'false');
+      const searchIn = document.getElementById('session-search');
+      if (searchIn) {
+        setTimeout(() => searchIn.focus(), 140);
+      }
+    }
 
-    function renderChannelsUi() {
-      const container = document.getElementById('channels-content');
-      const countEl = document.getElementById('channels-count');
-      const countBadge = document.getElementById('channels-count-badge');
-      if (!container) return;
+    function closeHistoryDrawer() {
+      const drawer = document.getElementById('history-drawer');
+      if (!drawer) return;
+      drawer.classList.remove('is-open');
+      drawer.setAttribute('aria-hidden', 'true');
+    }
 
-      if (countEl) countEl.textContent = bookmarkedChannels.length;
-      if (countBadge) countBadge.style.display = bookmarkedChannels.length > 0 ? 'inline-flex' : 'none';
+    function handleHistoryDrawerBackdropClick(e) {
+      if (e && e.target && e.target.id === 'history-drawer') {
+        closeHistoryDrawer();
+      }
+    }
 
-      if (!bookmarkedChannels || bookmarkedChannels.length === 0) {
-        container.innerHTML = `
-          <div class="channels-empty-box">
-            <div class="channels-empty-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="32" height="32">
-                <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/>
-                <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/>
-              </svg>
-            </div>
-            <p class="channels-empty-title">Belum ada channel yang dipantau</p>
-            <p class="channels-empty-desc">Tambahkan channel YouTube favoritmu untuk melihat video terbarunya di sini dan buat klip otomatis tanpa repot copy-paste link lagi.</p>
-            <div class="channels-suggestions">
-              <span class="suggestion-label" style="font-size: 11px; color: var(--text-3); margin-right: 4px;">Contoh:</span>
-              <button type="button" class="suggestion-chip" onclick="quickAddSuggestedChannel('@AlexHormozi')">@AlexHormozi</button>
-              <button type="button" class="suggestion-chip" onclick="quickAddSuggestedChannel('@MrBeast')">@MrBeast</button>
-              <button type="button" class="suggestion-chip" onclick="quickAddSuggestedChannel('@AliAbdaal')">@AliAbdaal</button>
-            </div>
-          </div>
-        `;
+    function renderRecentMicrobar() {
+      const bar = document.getElementById('ws-recent-microbar');
+      const cards = Array.from(document.querySelectorAll('#sessions-container .history-item'));
+      const activeCount = cards.filter(c => {
+        const st = (c.getAttribute('data-status') || '').toLowerCase();
+        return st === 'running' || st === 'processing' || st === 'queued';
+      }).length;
+
+      const countBadge = document.getElementById('header-history-count');
+      const liveDot = document.getElementById('header-history-live-dot');
+      const headBtn = document.getElementById('btn-open-history-drawer');
+      if (countBadge) {
+        countBadge.textContent = String(cards.length);
+        countBadge.style.display = cards.length > 0 ? 'inline-flex' : 'none';
+      }
+      if (liveDot) {
+        liveDot.style.display = activeCount > 0 ? 'inline-block' : 'none';
+      }
+      if (headBtn) {
+        headBtn.classList.toggle('has-active', activeCount > 0);
+      }
+
+      if (!bar) return;
+      if (cards.length === 0) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
         return;
       }
 
-      if (!activeChannelId || !bookmarkedChannels.some(c => c.id === activeChannelId)) {
-        activeChannelId = bookmarkedChannels[0].id;
-      }
-      const activeChannel = bookmarkedChannels.find(c => c.id === activeChannelId) || bookmarkedChannels[0];
+      const pick =
+        cards.find(c => {
+          const st = (c.getAttribute('data-status') || '').toLowerCase();
+          return st === 'running' || st === 'processing';
+        }) ||
+        cards.find(c => (c.getAttribute('data-status') || '').toLowerCase() === 'queued') ||
+        cards[0];
 
-      const dropdownItemsHtml = bookmarkedChannels.map(ch => {
-        const isActive = ch.id === activeChannel.id;
-        const safeTitle = escapeHtml(ch.title || 'Channel');
-        const safeAttrTitle = escapeHtmlAttr(ch.title || 'Channel');
-        const vCount = (ch.videos || []).length;
-        const avatarImg = ch.avatar
-          ? `<img src="${escapeHtmlAttr(ch.avatar)}" class="channel-dropdown-avatar" alt="${safeAttrTitle}" onerror="this.style.display='none'" />`
-          : `<div class="channel-dropdown-avatar" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent);background:var(--bg-elevated);">&#9658;</div>`;
-        return `
-          <div
-            class="channel-dropdown-item${isActive ? ' is-active' : ''}"
-            onclick="selectChannelTab('${escapeHtmlAttr(ch.id)}')"
-            role="option"
-            aria-selected="${isActive ? 'true' : 'false'}"
-            tabindex="0"
-            onkeydown="if(event.key==='Enter'||event.key===' '){selectChannelTab('${escapeHtmlAttr(ch.id)}');event.preventDefault();}"
-          >
-            <div class="channel-dropdown-item-left">
-              ${avatarImg}
-              <div class="channel-dropdown-item-info">
-                <div class="channel-dropdown-item-name" title="${safeAttrTitle}">${safeTitle}</div>
-                <div class="channel-dropdown-item-meta">${vCount} video terbaru</div>
-              </div>
-            </div>
-            <div class="channel-dropdown-item-right">
-              ${isActive ? `
-                <span class="channel-item-active-badge">
-                  <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                  <span>Aktif</span>
-                </span>
-              ` : ''}
-              <button
-                type="button"
-                class="channel-item-del-btn"
-                title="Hapus kanal dari pantauan"
-                aria-label="Hapus ${safeAttrTitle}"
-                onclick="event.stopPropagation(); deleteChannelBookmark('${escapeHtmlAttr(ch.id)}', '${safeAttrTitle}')"
-              >
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
+      const st = (pick.getAttribute('data-status') || '').toLowerCase();
+      const title = (pick.querySelector('.project-title') && pick.querySelector('.project-title').textContent.trim()) || pick.getAttribute('data-title') || 'Proyek';
+      const posterImg = pick.querySelector('.project-poster-img');
+      const posterSrc = posterImg ? posterImg.getAttribute('src') : '';
+      const openLink = pick.querySelector('.btn-cockpit-open');
+      const openHref = openLink ? openLink.getAttribute('href') : '#';
 
-      const videos = activeChannel.videos || [];
-      let videosHtml = '';
-      if (videos.length === 0) {
-        videosHtml = `<div style="grid-column: 1 / -1; padding: var(--sp-4); text-align: center; color: var(--text-3); font-size: 13px;">Belum ada video terdeteksi dari channel ini. Klik tombol Segarkan untuk cek ulang.</div>`;
+      let dotClass = 'is-done';
+      let statusCue = 'Selesai';
+      let statusTitle = '';
+      if (st === 'running' || st === 'processing') {
+        dotClass = 'is-running';
+        const pct = (pick.querySelector('.is-stage-ratio') && pick.querySelector('.is-stage-ratio').textContent.trim()) || '';
+        statusCue = pct ? ('Proses ' + pct) : 'Proses';
+      } else if (st === 'queued') {
+        dotClass = 'is-queued';
+        statusCue = 'Antre';
+      } else if (st === 'failed' || st === 'error' || st === 'canceled' || st === 'cancelled') {
+        dotClass = 'is-failed';
+        statusCue = (st === 'canceled' || st === 'cancelled') ? 'Batal' : 'Gagal';
+        const errEl = pick.querySelector('.is-failed .clips-label');
+        statusTitle = errEl ? (errEl.getAttribute('title') || errEl.textContent || '') : '';
       } else {
-        const safeChannelName = escapeHtml(activeChannel.title || 'YouTube');
-        const safeAttrChannelName = escapeHtmlAttr(activeChannel.title || 'YouTube');
-        videosHtml = videos.map(v => {
-          const safeTitle = escapeHtml(v.title || 'Video');
-          const safeAttrTitle = escapeHtmlAttr(v.title || 'Video');
-          const safeUrl = escapeHtmlAttr(v.url || '');
-          const safeThumb = escapeHtmlAttr(v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`);
-          const durBadge = v.duration_str ? `<span class="channel-video-duration">${escapeHtml(v.duration_str)}</span>` : '';
-          return `
-            <div class="channel-video-card" onclick="loadVideoIntoIngest('${safeUrl}', '${safeAttrTitle}')" title="Klik untuk muat link ke input bar">
-              <div class="channel-video-thumb-wrap">
-                <img src="${safeThumb}" class="channel-video-thumb-img" alt="${safeAttrTitle}" loading="lazy" onerror="this.src='https://i.ytimg.com/vi/${v.id}/hqdefault.jpg';" />
-                ${durBadge}
-              </div>
-              <div class="channel-video-info">
-                <h3 class="channel-video-title" title="${safeAttrTitle}">${safeTitle}</h3>
-                <div class="channel-video-channel" title="${safeAttrChannelName}">
-                  <span class="channel-video-channel-name">${safeChannelName}</span>
-                  <svg class="channel-verified-badge" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" title="Terverifikasi"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm-1.9 14.7l-4.4-4.4 1.4-1.4 3 3 7.6-7.6 1.4 1.4-9 9z"/></svg>
-                </div>
-                <div class="channel-video-meta-row">
-                  <div class="channel-video-actions">
-                    <button type="button" class="btn-generate-video" onclick="event.stopPropagation(); quickCreateFromChannelVideo('${safeUrl}', '${safeAttrTitle}', this)" title="1-Klik Buat Klip Otomatis">
-                      <span aria-hidden="true">&#9889;</span> <span>Buat Klip</span>
-                    </button>
-                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn-video-link" onclick="event.stopPropagation();" title="Buka di YouTube">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('');
+        const rend = pick.querySelector('.card-rendered-count') ? pick.querySelector('.card-rendered-count').textContent.trim() : '0';
+        const tot = pick.querySelector('.card-total-count') ? pick.querySelector('.card-total-count').textContent.trim() : '0';
+        statusCue = 'Selesai · ' + rend + '/' + tot + ' klip';
       }
 
-      const activeAvatar = activeChannel.avatar
-        ? `<img src="${escapeHtmlAttr(activeChannel.avatar)}" class="channel-avatar-lg" alt="${escapeHtmlAttr(activeChannel.title || '')}" onerror="this.style.display='none'" />`
-        : `<div class="channel-avatar-lg" style="display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent);background:var(--bg-elevated);">&#9658;</div>`;
-      const safeChannelName = escapeHtml(activeChannel.title || 'YouTube');
-      const safeAttrChannelName = escapeHtmlAttr(activeChannel.title || 'YouTube');
+      const thumbHtml = posterSrc
+        ? '<img src="' + escapeHtmlAttr(posterSrc) + '" alt="" class="ws-micro-thumb" aria-hidden="true" onerror="this.style.display=\'none\'" />'
+        : '<span class="ws-micro-thumb-fallback" aria-hidden="true">&#9658;</span>';
 
-      container.innerHTML = `
-        <div class="channel-switcher-wrap" id="channel-switcher-wrap">
-          <div class="channel-active-header">
-            <button
-              type="button"
-              class="channel-selector-btn"
-              id="channel-selector-btn"
-              onclick="toggleChannelMenu(event)"
-              aria-expanded="false"
-              aria-haspopup="listbox"
-              title="Beralih kanal pantauan (Klik untuk pilih kanal lain)"
-            >
-              ${activeAvatar}
-              <div class="channel-selector-info">
-                <div class="channel-selector-eyebrow">
-                  <span class="channel-selector-pill">Kanal Aktif</span>
-                  <span class="channel-selector-count">${bookmarkedChannels.length} kanal</span>
-                </div>
-                <div class="channel-selector-title-row">
-                  <h3 class="channel-meta-title" title="${safeAttrChannelName}">${safeChannelName}</h3>
-                  <svg class="channel-selector-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9"/>
-                  </svg>
-                </div>
-                <span class="channel-meta-sub">${videos.length} video terbaru &bull; Ganti kanal &#9662;</span>
-              </div>
-            </button>
-            <div class="channel-active-actions">
-              <button type="button" class="channel-action-btn" onclick="refreshChannel('${escapeHtmlAttr(activeChannel.id)}', this)" title="Perbarui video terbaru">
-                <span>&#8635; Segarkan</span>
-              </button>
-              <a href="${escapeHtmlAttr(activeChannel.url || '#')}" target="_blank" rel="noopener noreferrer" class="channel-action-btn" title="Buka channel di YouTube">
-                <span>YouTube &#8599;</span>
-              </a>
-            </div>
-          </div>
-
-          <!-- Vertical Channel Dropdown Popover Menu (No Horizontal Scroll) -->
-          <div class="channel-dropdown-menu" id="channel-dropdown-menu" style="display: none;" role="listbox" aria-label="Daftar kanal pantauan">
-            <div class="channel-dropdown-head">
-              <div class="channel-dropdown-title-wrap">
-                <span class="channel-dropdown-title">Kanal Pantauan</span>
-                <span class="channel-dropdown-badge">${bookmarkedChannels.length} Dipantau</span>
-              </div>
-              <button type="button" class="channel-dropdown-close" onclick="closeChannelMenu()" aria-label="Tutup menu kanal">&times;</button>
-            </div>
-            <div class="channel-dropdown-list">
-              ${dropdownItemsHtml}
-            </div>
-            <div class="channel-dropdown-footer">
-              <button type="button" class="channel-dropdown-add-btn" onclick="focusChannelSearchInput()">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                <span>Tambah kanal pantauan baru</span>
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="channel-video-grid">
-          ${videosHtml}
-        </div>
-      `;
+      bar.innerHTML =
+        thumbHtml +
+        '<span class="ws-micro-dot ' + dotClass + '" aria-hidden="true"></span>' +
+        '<span class="ws-micro-title" title="' + escapeHtmlAttr(title) + '">' + escapeHtml(title) + '</span>' +
+        '<span class="ws-micro-status"' + (statusTitle ? ' title="' + escapeHtmlAttr(statusTitle) + '"' : '') + '>' + escapeHtml(statusCue) + '</span>' +
+        '<a href="' + escapeHtmlAttr(openHref) + '" class="ws-micro-open">Buka</a>' +
+        '<span class="ws-micro-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="ws-micro-all" onclick="openHistoryDrawer()">Semua (' + cards.length + ')</button>';
+      bar.style.display = 'flex';
     }
 
-    function toggleChannelMenu(e) {
-      if (e) e.stopPropagation();
-      const menu = document.getElementById('channel-dropdown-menu');
-      const btn = document.getElementById('channel-selector-btn');
-      if (!menu) return;
-      const isHidden = menu.style.display === 'none' || !menu.style.display;
-      if (isHidden) {
-        menu.style.display = 'block';
-        if (btn) {
-          btn.setAttribute('aria-expanded', 'true');
-          btn.classList.add('is-open');
+    function getSelectedThemeId() {
+      const hidden = document.getElementById('preset_id');
+      const val = (hidden && hidden.value) ? String(hidden.value) : 'motion:claude_editorial';
+      return val.startsWith('motion:') ? val.slice(7) : 'claude_editorial';
+    }
+
+    function applyThemeVisualToStage(themeId) {
+      const id = themeId || 'claude_editorial';
+      const stage = document.getElementById('ws-live-stage');
+      if (stage) {
+        stage.setAttribute('data-theme', id);
+      }
+      const lbl = document.getElementById('ws-stage-theme-label');
+      if (lbl) {
+        const item = (MOTION_PRESET_ITEMS || []).find(m => m && m.id === id);
+        lbl.textContent = 'Pratinjau · ' + (item && item.name ? item.name : id);
+      }
+    }
+
+    function syncThemeStageUI(themeId) {
+      const id = themeId || getSelectedThemeId();
+      applyThemeVisualToStage(id);
+    }
+
+    function previewThemeOnStage(themeId) {
+      applyThemeVisualToStage(themeId);
+    }
+
+    function resetThemePreviewOnStage() {
+      applyThemeVisualToStage(getSelectedThemeId());
+    }
+
+    function previewChannelVideoOnStage(thumbUrl, title) {
+      const img = document.getElementById('ws-stage-thumb');
+      const label = document.getElementById('ws-stage-video-label');
+      if (img && thumbUrl) {
+        img.src = thumbUrl;
+        img.classList.add('is-visible');
+      }
+      if (label && title) {
+        label.textContent = title;
+        label.classList.add('is-visible');
+      }
+    }
+
+    function clearChannelVideoOnStage() {
+      const img = document.getElementById('ws-stage-thumb');
+      const label = document.getElementById('ws-stage-video-label');
+      if (img) img.classList.remove('is-visible');
+      if (label) label.classList.remove('is-visible');
+    }
+
+    let stageBeatTimer = null;
+    function initLiveMotionStage() {
+      const stage = document.getElementById('ws-live-stage');
+      const kinetic = document.getElementById('ws-stage-kinetic');
+      const topEl = document.getElementById('ws-stage-k-top');
+      const heroEl = document.getElementById('ws-stage-k-hero');
+      const scrubEl = document.getElementById('ws-stage-scrubber-fill');
+      if (!stage || !kinetic || !topEl || !heroEl) return;
+
+      const beats = [
+        { top: 'BUKAN', hero: 'sesimpel', style: 'serif' },
+        { top: 'yang', hero: 'BERHASIL', style: 'condensed' },
+        { top: 'POLA PIKIR', hero: 'Mindset.', style: 'monumental' }
+      ];
+      let idx = 0;
+
+      function renderBeat(nextIdx) {
+        idx = nextIdx % beats.length;
+        const b = beats[idx];
+        stage.setAttribute('data-beat', String(idx));
+        stage.setAttribute('data-beat-style', b.style);
+        topEl.textContent = b.top;
+        heroEl.textContent = b.hero;
+
+        kinetic.classList.remove('is-animating');
+        void kinetic.offsetWidth;
+        kinetic.classList.add('is-animating');
+
+        if (scrubEl) {
+          scrubEl.classList.remove('is-running');
+          void scrubEl.offsetWidth;
+          scrubEl.classList.add('is-running');
         }
-        const activeItem = menu.querySelector('.channel-dropdown-item.is-active') || menu.querySelector('.channel-dropdown-item');
-        if (activeItem) setTimeout(() => activeItem.focus(), 40);
-      } else {
-        closeChannelMenu();
       }
+
+      renderBeat(0);
+      applyThemeVisualToStage(getSelectedThemeId());
+      if (stageBeatTimer) clearInterval(stageBeatTimer);
+      stageBeatTimer = setInterval(function() {
+        const mainEl = document.getElementById('workspace-main');
+        if (!document.hidden && mainEl && mainEl.classList.contains('is-empty-stage')) {
+          renderBeat(idx + 1);
+        }
+      }, 2600);
     }
 
-    function closeChannelMenu() {
-      const menu = document.getElementById('channel-dropdown-menu');
-      const btn = document.getElementById('channel-selector-btn');
-      if (menu) menu.style.display = 'none';
-      if (btn) {
-        btn.setAttribute('aria-expanded', 'false');
-        btn.classList.remove('is-open');
-      }
+    // --- Jelajahi YouTube Drawer (Free-Form Search + Favorite Channel Pills) ---
+    let bookmarkedChannels = {{ (channels or [])|tojson if channels is defined else [] }};
+    let ytDrawerMode = 'search'; // 'search' | 'channel'
+    let activeChannelId = bookmarkedChannels.length > 0 ? bookmarkedChannels[0].id : null;
+    let ytSearchQuery = '';
+    let ytSearchResults = [];
+    let ytSearchLoading = false;
+    let ytSearchError = '';
+    let ytMinDuration = 0; // 0 | 300 | 900
+    let ytRenderedVideos = [];
+
+    function formatYtViewCount(count) {
+      if (!count || typeof count !== 'number' || count <= 0) return '';
+      if (count >= 1000000) return (count / 1000000).toFixed(1).replace(/\.0$/, '') + ' jt ditonton';
+      if (count >= 1000) return Math.round(count / 1000) + ' rb ditonton';
+      return count + ' ditonton';
     }
 
-    function focusChannelSearchInput() {
-      closeChannelMenu();
-      const input = document.getElementById('channel-add-input');
+    function openYoutubeDrawer(initialMode) {
+      closeHistoryDrawer();
+      const drawer = document.getElementById('yt-explorer-drawer');
+      if (!drawer) return;
+      if (initialMode === 'channel' && bookmarkedChannels.length > 0) {
+        ytDrawerMode = 'channel';
+        if (!activeChannelId) activeChannelId = bookmarkedChannels[0].id;
+      } else if (initialMode === 'search') {
+        ytDrawerMode = 'search';
+      }
+      renderYoutubeDrawer();
+      drawer.classList.add('is-open');
+      drawer.setAttribute('aria-hidden', 'false');
+      const input = document.getElementById('yt-video-search-input');
       if (input) {
-        input.focus();
-        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => input.focus(), 140);
       }
+    }
+
+    function closeYoutubeDrawer() {
+      const drawer = document.getElementById('yt-explorer-drawer');
+      if (drawer) {
+        drawer.classList.remove('is-open');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+      const addBox = document.getElementById('yt-add-channel-inline');
+      if (addBox) addBox.style.display = 'none';
+    }
+
+    function handleYtDrawerBackdropClick(e) {
+      if (e && e.target && e.target.id === 'yt-explorer-drawer') {
+        closeYoutubeDrawer();
+      }
+    }
+
+    function selectYtSearchMode() {
+      ytDrawerMode = 'search';
+      renderYoutubeDrawer();
+      const input = document.getElementById('yt-video-search-input');
+      if (input) input.focus();
     }
 
     function selectChannelTab(channelId) {
       activeChannelId = channelId;
-      closeChannelMenu();
-      renderChannelsUi();
-      const grid = document.querySelector('.channel-video-grid');
-      if (grid) grid.scrollTop = 0;
+      ytDrawerMode = 'channel';
+      renderYoutubeDrawer();
+      const body = document.querySelector('.yt-drawer-body');
+      if (body) body.scrollTop = 0;
     }
 
-    let channelSearchDebounce = null;
+    function setYtDurationFilter(minSeconds) {
+      ytMinDuration = Number(minSeconds) || 0;
+      renderYoutubeDrawer();
+    }
 
-    function onChannelSearchInput() {
-      const input = document.getElementById('channel-add-input');
-      const clearBtn = document.getElementById('channel-search-clear');
-      const btnLabel = document.getElementById('btn-add-channel-label');
+    function onYtSearchInput() {
+      const input = document.getElementById('yt-video-search-input');
+      const clearBtn = document.getElementById('yt-search-clear');
       const val = input ? input.value.trim() : '';
-
-      if (clearBtn) {
-        clearBtn.style.display = val ? 'flex' : 'none';
-      }
-
-      const isDirect = val.startsWith('http://') || val.startsWith('https://') || (val.startsWith('@') && !val.includes(' ')) || (val.startsWith('UC') && val.length === 24 && !val.includes(' '));
-      if (btnLabel) {
-        btnLabel.textContent = isDirect ? '+ Pantau' : 'Cari';
-      }
-
-      if (!val) {
-        closeChannelSearchDropdown();
-        return;
-      }
-
-      if (!isDirect && val.length >= 3) {
-        if (channelSearchDebounce) clearTimeout(channelSearchDebounce);
-        channelSearchDebounce = setTimeout(() => {
-          executeChannelSearch(val);
-        }, 400);
-      }
+      if (clearBtn) clearBtn.style.display = val ? 'inline-flex' : 'none';
     }
 
-    function handleChannelSearchKeydown(event) {
+    function handleYtSearchKeydown(event) {
       if (event.key === 'Enter') {
         event.preventDefault();
-        handleChannelAddOrSearch();
-      } else if (event.key === 'Escape') {
-        closeChannelSearchDropdown();
+        executeYoutubeVideoSearch();
       }
     }
 
-    function clearChannelSearch() {
-      const input = document.getElementById('channel-add-input');
+    function clearYtVideoSearch() {
+      const input = document.getElementById('yt-video-search-input');
       if (input) {
         input.value = '';
         input.focus();
       }
-      onChannelSearchInput();
+      ytSearchQuery = '';
+      ytSearchResults = [];
+      ytSearchError = '';
+      ytDrawerMode = 'search';
+      onYtSearchInput();
+      renderYoutubeDrawer();
     }
 
-    function closeChannelSearchDropdown() {
-      const dropdown = document.getElementById('channel-search-dropdown');
-      if (dropdown) dropdown.style.display = 'none';
+    function toggleAddChannelInline() {
+      const box = document.getElementById('yt-add-channel-inline');
+      if (!box) return;
+      const isHidden = box.style.display === 'none' || !box.style.display;
+      box.style.display = isHidden ? 'flex' : 'none';
+      if (isHidden) {
+        const input = document.getElementById('channel-add-input');
+        if (input) setTimeout(() => input.focus(), 40);
+      }
     }
 
-    async function handleChannelAddOrSearch() {
-      const input = document.getElementById('channel-add-input');
-      const val = input ? input.value.trim() : '';
-      if (!val) {
-        showToast('Ketik nama channel atau tempel link YouTube terlebih dahulu.', 'warn');
+    async function executeYoutubeVideoSearch(overrideQuery) {
+      const input = document.getElementById('yt-video-search-input');
+      const q = ((overrideQuery !== undefined ? String(overrideQuery) : (input ? input.value : '')) || '').trim();
+      if (!q) {
+        showToast('Ketik topik atau judul video yang ingin dicari.', 'warn');
         if (input) input.focus();
         return;
       }
-
-      const isDirect = val.startsWith('http://') || val.startsWith('https://') || (val.startsWith('@') && !val.includes(' ')) || (val.startsWith('UC') && val.length === 24 && !val.includes(' '));
-
-      if (isDirect) {
-        closeChannelSearchDropdown();
-        addChannelBookmark(val);
-      } else {
-        await executeChannelSearch(val);
+      if (input && overrideQuery !== undefined) {
+        input.value = q;
       }
-    }
+      onYtSearchInput();
+      ytDrawerMode = 'search';
+      ytSearchQuery = q;
+      ytSearchLoading = true;
+      ytSearchError = '';
+      renderYoutubeDrawer();
 
-    async function executeChannelSearch(query) {
-      const q = (query || '').trim();
-      if (!q) return;
-
-      const dropdown = document.getElementById('channel-search-dropdown');
-      const list = document.getElementById('channel-search-results-list');
-      const btn = document.getElementById('btn-add-channel');
-      const btnLabel = document.getElementById('btn-add-channel-label');
-
-      if (dropdown) dropdown.style.display = 'block';
-      if (list) {
-        list.innerHTML = `
-          <div class="channel-search-loading">
-            <span class="spinner-inline" aria-hidden="true"></span>
-            <span>Mencari channel "${escapeHtml(q)}"...</span>
-          </div>
-        `;
-      }
+      const btn = document.getElementById('btn-yt-search');
       if (btn) {
-        btn.classList.add('is-loading');
         btn.disabled = true;
+        btn.textContent = 'Mencari...';
       }
-      if (btnLabel) btnLabel.textContent = 'Mencari...';
 
       try {
-        const res = await fetch('/api/channels/search?q=' + encodeURIComponent(q));
+        const res = await fetch('/api/youtube/search?q=' + encodeURIComponent(q) + '&limit=12');
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.detail || 'Gagal mencari channel');
+          throw new Error(data.detail || 'Gagal mencari video YouTube');
         }
-        const results = data.results || [];
-        renderChannelSearchResults(results, q);
+        ytSearchResults = Array.isArray(data.results) ? data.results : [];
       } catch (err) {
-        if (list) {
-          list.innerHTML = `
-            <div class="channel-search-empty" style="color: var(--danger, #e88b93);">
-              <span>${escapeHtml(err.message || 'Gagal mencari channel')}</span>
-            </div>
-          `;
-        }
+        ytSearchError = err && err.message ? err.message : 'Gagal mencari video YouTube';
+        ytSearchResults = [];
       } finally {
+        ytSearchLoading = false;
         if (btn) {
-          btn.classList.remove('is-loading');
           btn.disabled = false;
+          btn.textContent = 'Cari';
         }
-        if (btnLabel) btnLabel.textContent = 'Cari';
+        renderYoutubeDrawer();
       }
     }
 
-    function renderChannelSearchResults(results, query) {
-      const list = document.getElementById('channel-search-results-list');
-      if (!list) return;
+    function renderYtSourcePills() {
+      const wrap = document.getElementById('yt-source-pills');
+      if (!wrap) return;
+      const isSearchActive = ytDrawerMode === 'search';
+      let html = `
+        <button
+          type="button"
+          class="yt-source-pill${isSearchActive ? ' is-active' : ''}"
+          onclick="selectYtSearchMode()"
+          role="tab"
+          aria-selected="${isSearchActive ? 'true' : 'false'}"
+        >
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Cari Video</span>
+        </button>
+      `;
 
-      if (!results || results.length === 0) {
-        list.innerHTML = `
-          <div class="channel-search-empty">
-            <span>Tidak ada channel ditemukan untuk "${escapeHtml(query)}".</span>
+      html += (bookmarkedChannels || []).map(ch => {
+        const isActive = ytDrawerMode === 'channel' && ch.id === activeChannelId;
+        const safeTitle = escapeHtml(ch.title || 'Channel');
+        const safeAttrTitle = escapeHtmlAttr(ch.title || 'Channel');
+        const avatarHtml = ch.avatar
+          ? `<img src="${escapeHtmlAttr(ch.avatar)}" class="yt-source-avatar" alt="${safeAttrTitle}" onerror="this.style.display='none'" />`
+          : `<span class="yt-source-avatar-fallback">${safeTitle.charAt(0).toUpperCase()}</span>`;
+        return `
+          <button
+            type="button"
+            class="yt-source-pill${isActive ? ' is-active' : ''}"
+            data-channel-id="${escapeHtmlAttr(ch.id)}"
+            onclick="selectChannelTab(this.getAttribute('data-channel-id'))"
+            role="tab"
+            aria-selected="${isActive ? 'true' : 'false'}"
+            title="${safeAttrTitle}"
+          >
+            ${avatarHtml}
+            <span class="yt-source-pill-name">${safeTitle}</span>
+          </button>
+        `;
+      }).join('');
+
+      html += `
+        <button type="button" class="yt-source-pill yt-source-pill-add" id="btn-yt-toggle-add-channel" onclick="toggleAddChannelInline()" title="Tambah kanal favorit baru">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Kanal</span>
+        </button>
+      `;
+      wrap.innerHTML = html;
+    }
+
+    function filterVideosByDuration(list) {
+      if (!Array.isArray(list)) return [];
+      if (!ytMinDuration) return list;
+      return list.filter(v => Number(v && v.duration) >= ytMinDuration);
+    }
+
+    function renderYtVideoCards(videos, fallbackChannelName) {
+      ytRenderedVideos = videos.map(v => ({
+        url: v.url || (v.id ? 'https://www.youtube.com/watch?v=' + v.id : ''),
+        title: v.title || 'Video',
+        channel: v.channel || fallbackChannelName || 'YouTube',
+      }));
+      return `
+        <div class="yt-drawer-grid">
+          ${videos.map((v, idx) => {
+            const safeTitle = escapeHtml(v.title || 'Video');
+            const safeAttrTitle = escapeHtmlAttr(v.title || 'Video');
+            const safeChannel = escapeHtml(v.channel || fallbackChannelName || 'YouTube');
+            const safeUrl = escapeHtmlAttr(ytRenderedVideos[idx].url);
+            const safeThumb = escapeHtmlAttr(v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`);
+            const durBadge = v.duration_str ? `<span class="yt-card-duration">${escapeHtml(v.duration_str)}</span>` : '';
+            const viewsStr = formatYtViewCount(v.view_count);
+            return `
+              <article class="yt-result-card" onclick="handleYtUseLinkIdx(${idx})" title="Klik untuk muat tautan ke composer">
+                <div class="yt-card-thumb-wrap">
+                  <img src="${safeThumb}" class="yt-card-thumb" alt="${safeAttrTitle}" loading="lazy" onerror="this.src='https://i.ytimg.com/vi/${escapeHtmlAttr(v.id || '')}/hqdefault.jpg';" />
+                  ${durBadge}
+                </div>
+                <div class="yt-card-body">
+                  <h3 class="yt-card-title" title="${safeAttrTitle}">${safeTitle}</h3>
+                  <div class="yt-card-meta">
+                    <span class="yt-card-channel">${safeChannel}</span>
+                    ${viewsStr ? `<span class="yt-card-views">&middot; ${escapeHtml(viewsStr)}</span>` : ''}
+                  </div>
+                  <div class="yt-card-actions">
+                    <button type="button" class="yt-card-btn-clip" onclick="event.stopPropagation(); handleYtCreateIdx(${idx}, this)">
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                      <span>Buat klip</span>
+                    </button>
+                    <button type="button" class="yt-card-btn-link" onclick="event.stopPropagation(); handleYtUseLinkIdx(${idx})">Pakai link</button>
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="yt-card-btn-ext" onclick="event.stopPropagation();" title="Buka di YouTube" aria-label="Buka di YouTube">
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    </a>
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderYoutubeDrawer() {
+      renderYtSourcePills();
+
+      document.querySelectorAll('.yt-dur-chip').forEach(chip => {
+        const min = Number(chip.getAttribute('data-min-dur') || 0);
+        chip.classList.toggle('is-active', min === ytMinDuration);
+      });
+
+      const contextActions = document.getElementById('yt-drawer-context-actions');
+      const resultsEl = document.getElementById('yt-drawer-results');
+      if (!resultsEl) return;
+
+      if (ytDrawerMode === 'channel' && bookmarkedChannels.length > 0) {
+        if (!activeChannelId || !bookmarkedChannels.some(c => c.id === activeChannelId)) {
+          activeChannelId = bookmarkedChannels[0].id;
+        }
+        const activeChannel = bookmarkedChannels.find(c => c.id === activeChannelId) || bookmarkedChannels[0];
+        const rawVideos = activeChannel.videos || [];
+        const filtered = filterVideosByDuration(rawVideos);
+
+        if (contextActions) {
+          contextActions.innerHTML = `
+            <span class="yt-result-count mono">${filtered.length}/${rawVideos.length} video</span>
+            <button type="button" class="yt-ctx-btn" data-cid="${escapeHtmlAttr(activeChannel.id)}" onclick="refreshChannel(this.getAttribute('data-cid'), this)" title="Segarkan feed kanal">Segarkan</button>
+            <button type="button" class="yt-ctx-btn is-danger" data-cid="${escapeHtmlAttr(activeChannel.id)}" data-cname="${escapeHtmlAttr(activeChannel.title || 'Channel')}" onclick="deleteChannelBookmark(this.getAttribute('data-cid'), this.getAttribute('data-cname'))" title="Hapus kanal dari daftar">Hapus</button>
+          `;
+        }
+
+        if (filtered.length === 0) {
+          resultsEl.innerHTML = `
+            <div class="yt-drawer-empty">
+              <p class="yt-empty-title">${rawVideos.length ? 'Tidak ada video yang cocok dengan filter durasi.' : 'Belum ada upload terbaca untuk kanal ini.'}</p>
+              ${rawVideos.length ? '<button type="button" class="yt-topic-chip" onclick="setYtDurationFilter(0)">Tampilkan semua durasi</button>' : ''}
+            </div>
+          `;
+          return;
+        }
+
+        resultsEl.innerHTML = renderYtVideoCards(filtered, activeChannel.title);
+        return;
+      }
+
+      // Search mode
+      if (ytSearchLoading) {
+        if (contextActions) {
+          contextActions.innerHTML = '<span class="yt-result-count">Mencari di YouTube...</span>';
+        }
+        resultsEl.innerHTML = `
+          <div class="yt-drawer-grid">
+            ${Array.from({ length: 6 }).map(() => `
+              <div class="yt-skeleton-card">
+                <div class="yt-skel-thumb"></div>
+                <div class="yt-skel-line is-long"></div>
+                <div class="yt-skel-line is-short"></div>
+              </div>
+            `).join('')}
           </div>
         `;
         return;
       }
 
-      list.innerHTML = results.map(r => {
-        const safeTitle = escapeHtml(r.title || 'Channel');
-        const safeAttrTitle = escapeHtmlAttr(r.title || 'Channel');
-        const isBookmarked = bookmarkedChannels.some(c => c.id === r.id || c.url === r.url);
-        const avatarImg = r.avatar
-          ? `<img src="${escapeHtmlAttr(r.avatar)}" class="channel-search-item-avatar" alt="${safeAttrTitle}" onerror="this.style.display='none'" />`
-          : `<span class="channel-search-item-avatar-fallback">${safeTitle.charAt(0).toUpperCase()}</span>`;
-
-        const actionBtn = isBookmarked
-          ? `<span class="channel-search-badge-done">Dipantau &#10003;</span>`
-          : `<button type="button" class="btn btn-xs btn-primary channel-search-pick-btn" onclick="pickChannelSearchResult('${escapeHtmlAttr(r.url)}', '${safeAttrTitle}', this)">+ Pantau</button>`;
-
-        return `
-          <div class="channel-search-item">
-            ${avatarImg}
-            <div class="channel-search-item-info">
-              <span class="channel-search-item-title" title="${safeAttrTitle}">${safeTitle}</span>
-            </div>
-            ${actionBtn}
+      if (ytSearchError) {
+        if (contextActions) contextActions.innerHTML = '';
+        resultsEl.innerHTML = `
+          <div class="yt-drawer-empty">
+            <p class="yt-empty-title" style="color: #e88b93;">${escapeHtml(ytSearchError)}</p>
+            <button type="button" class="yt-topic-chip" onclick="executeYoutubeVideoSearch()">Coba lagi</button>
           </div>
         `;
-      }).join('');
+        return;
+      }
+
+      if (!ytSearchQuery) {
+        if (contextActions) {
+          contextActions.innerHTML = bookmarkedChannels.length
+            ? `<span class="yt-result-count">${bookmarkedChannels.length} kanal favorit tersimpan</span>`
+            : '';
+        }
+        const starterTopics = [
+          'podcast mindset',
+          'naval ravikant',
+          'timothy ronald',
+          'wawancara startup AI',
+          'deep dive filosofi',
+        ];
+        resultsEl.innerHTML = `
+          <div class="yt-drawer-empty">
+            <p class="yt-empty-title">Cari video panjang atau podcast apa saja di YouTube</p>
+            <p class="yt-empty-sub">Ketik kata kunci di atas lalu tekan Enter, atau pilih topik cepat berikut:</p>
+            <div class="yt-topic-chips">
+              ${starterTopics.map(t => `<button type="button" class="yt-topic-chip" data-topic="${escapeHtmlAttr(t)}" onclick="executeYoutubeVideoSearch(this.getAttribute('data-topic'))">${escapeHtml(t)}</button>`).join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const filteredSearch = filterVideosByDuration(ytSearchResults);
+      if (contextActions) {
+        contextActions.innerHTML = `<span class="yt-result-count mono">${filteredSearch.length} hasil</span>`;
+      }
+      if (filteredSearch.length === 0) {
+        resultsEl.innerHTML = `
+          <div class="yt-drawer-empty">
+            <p class="yt-empty-title">Tidak ditemukan video untuk "${escapeHtml(ytSearchQuery)}"${ytMinDuration ? ' dengan filter durasi ini' : ''}.</p>
+            ${ytMinDuration ? '<button type="button" class="yt-topic-chip" onclick="setYtDurationFilter(0)">Reset filter durasi</button>' : ''}
+          </div>
+        `;
+        return;
+      }
+
+      resultsEl.innerHTML = renderYtVideoCards(filteredSearch, 'YouTube');
     }
 
-    async function pickChannelSearchResult(channelUrl, channelTitle, btn) {
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Memuat...';
-      }
-      closeChannelSearchDropdown();
-      const input = document.getElementById('channel-add-input');
-      if (input) input.value = '';
-      await addChannelBookmark(channelUrl);
+    const renderChannelsUi = renderYoutubeDrawer;
+
+    function handleYtUseLinkIdx(idx) {
+      const item = ytRenderedVideos[idx];
+      if (!item || !item.url) return;
+      loadVideoIntoIngest(item.url, item.title);
+    }
+
+    function handleYtCreateIdx(idx, btn) {
+      const item = ytRenderedVideos[idx];
+      if (!item || !item.url) return;
+      quickCreateFromChannelVideo(item.url, item.title, btn);
     }
 
     async function addChannelBookmark(overrideUrl) {
       const input = document.getElementById('channel-add-input');
       const val = (overrideUrl || (input ? input.value : '')).trim();
       if (!val) {
-        showToast('Ketik nama channel atau tempel link YouTube terlebih dahulu.', 'warn');
+        showToast('Masukkan @handle atau link channel YouTube terlebih dahulu.', 'warn');
         if (input) input.focus();
         return;
       }
@@ -3376,9 +2944,10 @@
         if (!res.ok) {
           throw new Error(data.detail || 'Gagal menambahkan channel');
         }
-        showToast(`Channel "${data.channel.title}" berhasil dipantau!`, 'ready');
+        showToast(`Kanal "${data.channel.title}" ditambahkan.`, 'ready');
         if (input) input.value = '';
-        closeChannelSearchDropdown();
+        const addBox = document.getElementById('yt-add-channel-inline');
+        if (addBox) addBox.style.display = 'none';
         const existingIdx = bookmarkedChannels.findIndex(c => c.id === data.channel.id);
         if (existingIdx >= 0) {
           bookmarkedChannels[existingIdx] = data.channel;
@@ -3386,9 +2955,10 @@
           bookmarkedChannels.unshift(data.channel);
         }
         activeChannelId = data.channel.id;
-        renderChannelsUi();
+        ytDrawerMode = 'channel';
+        renderYoutubeDrawer();
       } catch (err) {
-        showToast(err.message || 'Gagal menambahkan channel.', 'danger');
+        showToast(err.message || 'Gagal menambahkan kanal.', 'danger');
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -3398,14 +2968,8 @@
       }
     }
 
-    function quickAddSuggestedChannel(handle) {
-      const input = document.getElementById('channel-add-input');
-      if (input) input.value = handle;
-      addChannelBookmark(handle);
-    }
-
     async function deleteChannelBookmark(channelId, channelTitle) {
-      if (!confirm(`Hapus channel "${channelTitle}" dari pantauan?`)) return;
+      if (!confirm(`Hapus kanal "${channelTitle}" dari favorit?`)) return;
       try {
         const res = await fetch('/api/channels/' + encodeURIComponent(channelId), {
           method: 'DELETE'
@@ -3414,21 +2978,22 @@
           const d = await res.json();
           throw new Error(d.detail || 'Gagal menghapus');
         }
-        showToast(`Channel "${channelTitle}" dihapus dari pantauan.`, 'normal');
+        showToast(`Kanal "${channelTitle}" dihapus.`, 'normal');
         bookmarkedChannels = bookmarkedChannels.filter(c => c.id !== channelId);
         if (activeChannelId === channelId) {
           activeChannelId = bookmarkedChannels.length > 0 ? bookmarkedChannels[0].id : null;
+          if (!activeChannelId) ytDrawerMode = 'search';
         }
-        renderChannelsUi();
+        renderYoutubeDrawer();
       } catch (err) {
-        showToast(err.message || 'Gagal menghapus channel.', 'danger');
+        showToast(err.message || 'Gagal menghapus kanal.', 'danger');
       }
     }
 
     async function refreshChannel(channelId, btn) {
       if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Memuat...';
+        btn.textContent = 'Menyegarkan...';
       }
       try {
         const res = await fetch('/api/channels/' + encodeURIComponent(channelId) + '/refresh', {
@@ -3440,15 +3005,10 @@
         if (idx >= 0) {
           bookmarkedChannels[idx] = data.channel;
         }
-        showToast(`Feed channel "${data.channel.title}" diperbarui!`, 'ready');
-        renderChannelsUi();
+        showToast(`Feed kanal "${data.channel.title}" diperbarui.`, 'ready');
+        renderYoutubeDrawer();
       } catch (err) {
-        showToast(err.message || 'Gagal menyegarkan feed channel.', 'danger');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '↻ Segarkan';
-        }
+        showToast(err.message || 'Gagal menyegarkan feed kanal.', 'danger');
       }
     }
 
@@ -3459,19 +3019,20 @@
         urlInput.value = videoUrl;
       }
       onUrlInput(urlInput);
+      closeYoutubeDrawer();
       const omniBar = document.getElementById('omni-bar');
       if (omniBar) {
-        omniBar.scrollIntoView({ behavior: 'smooth', block: 'center' });
         omniBar.classList.add('library-highlight');
-        setTimeout(() => omniBar.classList.remove('library-highlight'), 1500);
+        setTimeout(() => omniBar.classList.remove('library-highlight'), 1400);
       }
+      if (urlInput) urlInput.focus();
       showToast(`Link dimuat: "${videoTitle}". Pilih gaya visual lalu klik Buat klip!`, 'ready');
     }
 
     function quickCreateFromChannelVideo(videoUrl, videoTitle, btn) {
       if (btn) {
-        btn.classList.add('is-loading');
-        btn.innerHTML = '<span>Menyiapkan...</span>';
+        btn.disabled = true;
+        btn.textContent = 'Menyiapkan...';
       }
       setIngestMode('url');
       const urlInput = document.getElementById('url-input');
@@ -3479,7 +3040,7 @@
         urlInput.value = videoUrl;
       }
       onUrlInput(urlInput);
-      showToast(`Membuat klip dari: "${videoTitle}"...`, 'ready');
+      closeYoutubeDrawer();
 
       const submitBtn = document.getElementById('btn-submit');
       const form = document.getElementById('job-form');
@@ -3497,28 +3058,20 @@
 
     // --- Page Initialization ---
     formatAllDates();
+    syncEmptyStageState();
     updateFilterCounts();
     updateToolbar();
-    renderPresetCards(DEFAULT_PRESET_ITEMS, 'default');
+    renderMotionPresetCards('motion:claude_editorial');
+    selectPreset('motion:claude_editorial');
     loadPresetsAndCampaigns();
-    renderChannelsUi();
-    initSysHealth();
+    renderYoutubeDrawer();
+    initLiveMotionStage();
     syncWorkspaceData();
 
-    // Behavior: focus_library smooth scroll & glow
+    // Behavior: focus_library opens Riwayat Sesi drawer automatically
     if (FOCUS_LIBRARY) {
       setTimeout(() => {
-        const libEl = document.getElementById('library');
-        if (libEl) {
-          libEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          libEl.classList.add('library-highlight');
-          const heading = document.getElementById('library-heading');
-          if (heading) heading.classList.add('heading-highlight');
-          setTimeout(() => {
-            libEl.classList.remove('library-highlight');
-            if (heading) heading.classList.remove('heading-highlight');
-          }, 2000);
-        }
+        openHistoryDrawer();
       }, 120);
     }
 
@@ -3529,13 +3082,6 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         syncWorkspaceData();
-      }
-    });
-
-    document.addEventListener('click', (e) => {
-      const wrap = document.getElementById('channels-add-wrap');
-      if (wrap && !wrap.contains(e.target)) {
-        closeChannelSearchDropdown();
       }
     });
   </script>

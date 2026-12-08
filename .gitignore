@@ -30,3 +30,10 @@ cookies.txt
 assets/bgm/*
 !assets/bgm/.gitkeep
 !assets/bgm/README.md
+
+# Remotion render sidecar
+remotion/node_modules/
+remotion/.remotion/
+remotion/out/
+remotion/dist/
+

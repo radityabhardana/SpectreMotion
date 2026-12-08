@@ -96,14 +96,15 @@ def clear(key: str) -> None:
 
 
 def run(cmd: list[str], *, token: Optional[CancelToken] = None,
-        timeout: float = 1200, text: bool = True) -> subprocess.CompletedProcess:
+        timeout: float = 1200, text: bool = True,
+        cwd: Optional[str] = None) -> subprocess.CompletedProcess:
     """Run a subprocess, tracked for cancellation.
 
     If the token is cancelled while the process runs, it is terminated and
     JobCancelled is raised.
     """
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=text)
+                            text=text, cwd=cwd)
     if token is not None:
         token.track(proc)
         if token.cancelled():

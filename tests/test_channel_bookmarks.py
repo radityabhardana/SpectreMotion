@@ -253,3 +253,79 @@ def test_fetch_channel_info_search_fallback():
         assert info["id"] == "UC_FOUND"
         assert info["title"] == "Deddy Corbuzier"
 
+
+# ---- 5. Free-form Video Search ---------------------------------------------
+
+
+def test_search_youtube_videos_mocked():
+    assert yt_ingest.search_youtube_videos("") == []
+
+    with patch("yt_dlp.YoutubeDL") as mock_ydl_cls:
+        mock_instance = MagicMock()
+        mock_instance.extract_info.return_value = {
+            "entries": [
+                {
+                    "id": "vid_abc123",
+                    "title": "Podcast Mindset Deep Dive",
+                    "channel": "Naval Podcast",
+                    "channel_url": "https://www.youtube.com/@NavalPodcast",
+                    "duration": 1532,
+                    "view_count": 245000,
+                    "thumbnails": [{"url": "//i.ytimg.com/vi/vid_abc123/hqdefault.jpg"}],
+                },
+                {
+                    "id": "vid_long",
+                    "title": "AI Industrial Revolution",
+                    "uploader": "Lex Clips",
+                    "url": "https://www.youtube.com/watch?v=vid_long",
+                    "duration": 4205,
+                },
+            ]
+        }
+        mock_ydl_cls.return_value.__enter__.return_value = mock_instance
+
+        results = yt_ingest.search_youtube_videos("podcast mindset", max_results=8)
+        assert len(results) == 2
+        assert results[0]["id"] == "vid_abc123"
+        assert results[0]["url"] == "https://www.youtube.com/watch?v=vid_abc123"
+        assert results[0]["thumbnail"] == "https://i.ytimg.com/vi/vid_abc123/hqdefault.jpg"
+        assert results[0]["duration_str"] == "25:32"
+        assert results[0]["channel"] == "Naval Podcast"
+        assert results[0]["view_count"] == 245000
+        assert results[1]["duration_str"] == "1:10:05"
+        assert results[1]["channel"] == "Lex Clips"
+        assert results[1]["thumbnail"] == "https://i.ytimg.com/vi/vid_long/hqdefault.jpg"
+
+
+def test_api_youtube_video_search(client):
+    res_empty = client.get("/api/youtube/search")
+    assert res_empty.status_code == 200
+    assert res_empty.json() == {"query": "", "results": []}
+
+    mock_videos = [
+        {
+            "id": "v1",
+            "title": "Money & Mindset",
+            "url": "https://www.youtube.com/watch?v=v1",
+            "thumbnail": "https://i.ytimg.com/vi/v1/hqdefault.jpg",
+            "channel": "Naval",
+            "channel_url": "",
+            "duration": 1200,
+            "duration_str": "20:00",
+            "view_count": 50000,
+        }
+    ]
+    with patch("app.ingest.youtube.search_youtube_videos", return_value=mock_videos) as mock_fn:
+        res = client.get("/api/youtube/search?q=mindset&limit=6")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["query"] == "mindset"
+        assert len(data["results"]) == 1
+        assert data["results"][0]["title"] == "Money & Mindset"
+        mock_fn.assert_called_once_with("mindset", max_results=6)
+
+    with patch("app.ingest.youtube.search_youtube_videos", side_effect=Exception("Rate limited")):
+        res_err = client.get("/api/youtube/search?q=fail")
+        assert res_err.status_code == 502
+        assert "Gagal mencari video YouTube" in res_err.text
+

@@ -43,20 +43,16 @@ def test_job_page_has_inline_hook_controls():
     assert res_job.status_code == 200
     html = res_job.text
 
-    # Navbar has no hook-studio
+    # Navbar has no hook-studio and classic FFmpeg hook preset UI is removed
     assert '/hook-studio' not in html
+    assert 'hk-preset-capcut' not in html
+    assert 'hk-preset-hormozi' not in html
+    assert 'hk-preset-neon' not in html
 
-    # Section 0 has hook presets and customization controls
-    assert 'hk-preset-capcut' in html
-    assert 'hk-preset-hormozi' in html
-    assert 'hk-preset-neon' in html
-    assert 'hk-fontsize-range' in html
-    assert 'hk-radius-range' in html
-    assert 'hk-highlight-color' in html
-    assert 'hk-box-on' in html
-    assert 'hk-stroke-on' in html
-    assert 'applyHookPreset' in html
-    assert 'saveAsDefaultHookTemplate' in html
+    # Pure Claude Motion studio controls & style_overrides remain exposed
+    assert 'ed-tab-motion' in html
+    assert 'ed-motion-theme-grid' in html
+    assert 'live-motion-stage' in html
     assert 'style_overrides' in html
 
 def test_pipeline_hook_style_overrides():

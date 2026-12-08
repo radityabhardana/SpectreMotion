@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#070709" />
   <title>Job {{ job.id[:8] }} — SpectreMotion</title>
-  <link rel="stylesheet" href="/static/style.css?v=studio61" />
+  <link rel="stylesheet" href="/static/style.css?v=studio71" />
   <link rel="icon" href="data:," />
 <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -203,6 +203,9 @@
 
             <div class="curation-thumb-bottom">
               <span class="curation-duration-badge mono">{{ "%.0f"|format(c.duration) }}d</span>
+              {% set clip_ovr = c.style_overrides or {} %}
+              {% set clip_theme = (clip_ovr.get('motion') or {}).get('theme') or (job_settings.get('motion') or {}).get('theme') or 'claude_editorial' %}
+              <span class="curation-motion-badge" title="Engine: Claude Motion ({{ clip_theme }})">&#10022; Motion</span>
               <span class="curation-status-wrap">
                 {% if c.rendered %}
                 <span class="status-tag status-tag-ready">Siap</span>
@@ -279,6 +282,7 @@
           <div class="ed-header-pill is-score" id="ed-header-badge-score">★ <span id="ed-header-clip-score">--</span></div>
           <div class="ed-header-pill mono" id="ed-header-badge-dur"><span id="ed-header-clip-dur">--</span>s</div>
           <button type="button" class="ed-header-pill mono ed-header-pill-btn" id="ed-header-badge-aspect" onclick="cycleAspectRatio()" title="Klik untuk ubah rasio: 9:16 ➔ 4:5 ➔ 1:1">9:16 · 1080x1920 ▾</button>
+          <button type="button" class="ed-header-pill ed-header-pill-btn ed-engine-pill is-motion" id="ed-header-badge-engine" onclick="activateEditorGroup('motion')" title="Pengaturan Claude Motion (Remotion + AI Director)">&#10022; Claude Motion</button>
           <div class="ed-header-pill" id="ed-header-badge-status">Draf</div>
         </div>
         <div class="ed-header-right">
@@ -328,6 +332,9 @@
               <div class="virtual-canvas" id="virtual-canvas">
                 <video id="ed-video-bg" playsinline loop muted class="ed-video-layer" aria-hidden="true"></video>
                 <video id="ed-video" playsinline loop class="ed-video-layer ed-video-main" onclick="toggleEditorVideo()" title="Klik untuk putar / jeda"></video>
+
+                <!-- Claude Motion Live Preview Overlay (1080x1920 virtual coords) -->
+                <div class="motion-stage-overlay" id="live-motion-stage" style="display: none;" aria-live="polite"></div>
 
                 <!-- Canvas Source Loader (Batch 6b Fast Scan) -->
                 <div class="canvas-source-loader" id="ed-canvas-source-loader" role="status" aria-live="polite">
@@ -465,6 +472,7 @@
               </div>
 
               <div class="capcut-segments-track" id="capcut-segments-track"></div>
+              <div class="capcut-motion-scenes-track" id="capcut-motion-scenes-track" style="display: none;"></div>
 
               <div class="capcut-trim-active-region" id="capcut-trim-active-region"></div>
               <div class="capcut-trim-handle handle-in" id="trim-in-handle" title="Tarik untuk set titik mulai klip" onmousedown="startTrimDrag('in', event)" ontouchstart="startTrimDrag('in', event)">
@@ -513,9 +521,10 @@
         <div class="editor-panel" id="ed-inspector">
           <nav class="ed-tabs" id="ed-nav" aria-label="Bagian editor">
             <div class="ed-nav-list" id="ed-nav-list" role="tablist" aria-label="Bagian editor">
-              <button type="button" class="ed-nav-item active" id="ed-tab-text" role="tab" data-group="text" aria-selected="true" aria-controls="ed-panel-text" tabindex="0">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
-                <span>Teks</span>
+              <button type="button" class="ed-nav-item active" id="ed-tab-motion" role="tab" data-group="motion" aria-selected="true" aria-controls="ed-panel-motion" tabindex="0">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+                <span>Motion</span>
+                <span class="ed-tab-motion-dot" id="ed-tab-motion-dot"></span>
               </button>
               <button type="button" class="ed-nav-item" id="ed-tab-script" role="tab" data-group="script" aria-selected="false" aria-controls="ed-panel-script" tabindex="-1">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -532,567 +541,6 @@
             </div>
           </nav>
           <div class="editor-controls">
-
-          <!-- TAB 1: TEKS (Brand Kit + Hook + Subtitle tanpa duplikasi) -->
-          <div class="ed-panel" data-group="text" role="tabpanel" id="ed-panel-text" aria-labelledby="ed-tab-text">
-            <!-- Brand Kit 1-Klik Strip -->
-            <div class="brandkit-strip" id="sec-brand-kit-gallery">
-              <div class="brandkit-strip-head">
-                <span class="brandkit-strip-title">Brand Kit</span>
-                <button type="button" class="btn btn-xs btn-secondary" id="btn-save-brand-kit" onclick="promptSaveBrandKit()" title="Simpan pengaturan editor saat ini sebagai Brand Kit baru">+ Simpan</button>
-              </div>
-              <div class="brandkit-gallery" id="brandkit-gallery" role="group" aria-label="Galeri Brand Kit">
-                <!-- Diisi via renderBrandKitGallery() -->
-              </div>
-            </div>
-
-            <!-- Accordion 1: Hook (0-3s) -->
-            <details class="insp-group" id="acc-hook" open>
-              <summary class="insp-summary">
-                <span class="insp-summary-left">
-                  <svg class="insp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-                  <span class="insp-title">Hook (0–3s)</span>
-                </span>
-                <label class="switch" onclick="event.stopPropagation()" title="Aktifkan / nonaktifkan banner hook">
-                  <input type="checkbox" id="ed-hook-enabled" checked onchange="toggleHookEnabled(this.checked)" aria-label="Aktifkan banner hook" />
-                  <span class="slider"></span>
-                </label>
-              </summary>
-              <div class="insp-body" id="ed-hook-controls">
-                <textarea id="ed-hook-text-input" class="hook-textarea" rows="2" placeholder="Judul pancingan awal video... gunakan *kata* untuk sorotan" aria-label="Teks hook" oninput="onHookInput(this.value)"></textarea>
-
-                <div class="hook-preset-chips" id="hook-preset-chips" role="group" aria-label="Preset gaya hook">
-                  <button type="button" class="pill-btn active" id="hk-preset-capcut" onclick="applyHookPreset('capcut')" aria-pressed="true">CapCut Modern</button>
-                  <button type="button" class="pill-btn" id="hk-preset-hormozi" onclick="applyHookPreset('hormozi')" aria-pressed="false">Alex Hormozi</button>
-                  <button type="button" class="pill-btn" id="hk-preset-neon" onclick="applyHookPreset('neon')" aria-pressed="false">Cyber Neon</button>
-                  <button type="button" class="pill-btn" id="hk-preset-spoken" onclick="applyHookPreset('spoken')" aria-pressed="false">Spoken Green</button>
-                  <button type="button" class="pill-btn" id="hk-preset-subtitles" onclick="applyHookPreset('subtitles')" aria-pressed="false">Subtitles Cyan</button>
-                  <button type="button" class="pill-btn" id="hk-preset-viralpink" onclick="applyHookPreset('viralpink')" aria-pressed="false">Viral Pink</button>
-                  <button type="button" class="pill-btn" id="hk-preset-cinematic" onclick="applyHookPreset('cinematic')" aria-pressed="false">Sinematik</button>
-                  <button type="button" class="pill-btn" id="hk-preset-minimal" onclick="applyHookPreset('minimal')" aria-pressed="false">Minimal</button>
-                  <button type="button" class="pill-btn" id="hk-preset-simple" onclick="applyHookPreset('simple')" aria-pressed="false">Super simpel</button>
-                </div>
-
-                <div class="control-grid two">
-                  <div>
-                    <label class="field-label field-label--start" for="hk-font-family">Font</label>
-                    <select id="hk-font-family" class="form-select" onchange="onHookFontFamilyInput(this.value)">
-                      <option value="Arial">Arial</option>
-                      <option value="Arial Black">Arial Black</option>
-                      <option value="Impact">Impact</option>
-                      <option value="Segoe UI">Segoe UI</option>
-                      <option value="Trebuchet MS">Trebuchet MS</option>
-                      <option value="Tahoma">Tahoma</option>
-                      <option value="Verdana">Verdana</option>
-                      <option value="Calibri">Calibri</option>
-                    </select>
-                  </div>
-                  <div class="control-row">
-                    <div class="control-row-head">
-                      <label class="field-label" for="hk-fontsize-range">Ukuran</label>
-                      <div class="control-value">
-                        <input type="number" id="hk-fontsize-val" min="36" max="110" step="1" value="64" aria-label="Ukuran font hook (piksel)" />
-                        <span class="unit">px</span>
-                        <button type="button" class="control-reset" title="Reset ukuran font" aria-label="Reset ukuran font">&#8634;</button>
-                      </div>
-                    </div>
-                    <input type="range" id="hk-fontsize-range" min="36" max="110" value="64" oninput="onHookFontSizeInput(this.value)" />
-                  </div>
-                </div>
-
-                <div class="control-grid two">
-                  <div>
-                    <label class="field-label field-label--start" for="hk-font-color">Warna teks</label>
-                    <div class="color-field">
-                      <input type="color" id="hk-font-color" value="#FFFFFF" class="color-circle-input" oninput="onHookFontColorInput(this.value)" />
-                      <span id="hk-font-hex" class="hex">#FFFFFF</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label class="field-label field-label--start" for="hk-highlight-color">Sorotan *kata*</label>
-                    <div class="color-field">
-                      <input type="color" id="hk-highlight-color" value="#00FF66" class="color-circle-input" oninput="onHookHighlightInput(this.value)" />
-                      <span id="hk-highlight-hex" class="hex">#00FF66</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="color-quick" role="group" aria-labelledby="hook-quick-label">
-                  <span class="color-quick-label" id="hook-quick-label">Warna cepat</span>
-                  <button type="button" class="color-dot-btn color-dot--green" onclick="onHookHighlightInput('#00FF66')" title="Hijau neon" aria-label="Hijau neon"></button>
-                  <button type="button" class="color-dot-btn color-dot--gold" onclick="onHookHighlightInput('#FFE600')" title="Emas Hormozi" aria-label="Emas Hormozi"></button>
-                  <button type="button" class="color-dot-btn color-dot--cyan" onclick="onHookHighlightInput('#00E5FF')" title="Sian cyber" aria-label="Sian cyber"></button>
-                  <button type="button" class="color-dot-btn color-dot--pink" onclick="onHookHighlightInput('#FF0077')" title="Pink viral" aria-label="Pink viral"></button>
-                  <button type="button" class="color-dot-btn color-dot--orange" onclick="onHookHighlightInput('#FF7A00')" title="Oranye cerah" aria-label="Oranye cerah"></button>
-                  <button type="button" class="color-dot-btn color-dot--white" onclick="onHookHighlightInput('#FFFFFF')" title="Putih bersih" aria-label="Putih bersih"></button>
-                </div>
-
-                <details class="ed-adv" id="adv-hook">
-                  <summary>Lanjutan Hook (kotak, garis tepi, posisi, durasi)</summary>
-                  <div class="ed-adv-body">
-                    <div class="inline-row" style="margin-top: 0;">
-                      <label class="check-label">
-                        <input type="checkbox" id="ed-hook-always-preview" class="custom-checkbox" onchange="toggleHookAlwaysPreview(this.checked)" checked />
-                        <span>Kunci pratinjau hook saat mengedit</span>
-                      </label>
-                      <button type="button" class="btn btn-xs btn-secondary" onclick="previewHookJump()">
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 19V5"/></svg> Cek detik 0
-                      </button>
-                    </div>
-
-                    <label class="check-label">
-                      <input type="checkbox" id="hk-box-on" class="custom-checkbox" checked onchange="onHookBoxToggle(this.checked)" />
-                      <span>Kotak latar hook</span>
-                    </label>
-
-                    <div class="control-grid two">
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-radius-range">Sudut kotak</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-radius-val" min="0" max="40" step="1" value="18" aria-label="Sudut kotak (piksel)" />
-                            <span class="unit">px</span>
-                            <button type="button" class="control-reset" title="Reset sudut kotak" aria-label="Reset sudut kotak">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-radius-range" min="0" max="40" value="18" oninput="onHookRadiusInput(this.value)" />
-                      </div>
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-boxpad-range">Padding kotak</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-boxpad-val" min="0" max="40" step="1" value="14" aria-label="Jarak dalam kotak (piksel)" />
-                            <span class="unit">px</span>
-                            <button type="button" class="control-reset" title="Reset jarak dalam kotak" aria-label="Reset jarak dalam kotak">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-boxpad-range" min="0" max="40" value="14" oninput="onHookNumberInput('box_border_w', this.value, 'hk-boxpad-val')" />
-                      </div>
-                    </div>
-
-                    <div class="control-grid two">
-                      <div>
-                        <label class="field-label field-label--start" for="hk-box-color">Warna kotak</label>
-                        <div class="color-field">
-                          <input type="color" id="hk-box-color" value="#000000" class="color-circle-input" oninput="onHookBoxColorInput(this.value)" />
-                          <span id="hk-box-hex" class="hex">#000000</span>
-                        </div>
-                      </div>
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-box-opacity-range">Opasitas</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-box-opacity-val" min="0" max="100" step="1" value="85" aria-label="Opasitas kotak hook (persen)" />
-                            <span class="unit">%</span>
-                            <button type="button" class="control-reset" title="Reset opasitas kotak" aria-label="Reset opasitas kotak">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-box-opacity-range" min="0" max="100" value="85" oninput="onHookBoxOpacityInput(this.value)" />
-                      </div>
-                    </div>
-
-                    <div class="control-grid two">
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-stroke-on">Garis tepi</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-stroke-val" min="0" max="8" step="1" value="0" aria-label="Tebal garis tepi (piksel)" />
-                            <span class="unit">px</span>
-                            <button type="button" class="control-reset" title="Reset tebal garis tepi" aria-label="Reset tebal garis tepi">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-stroke-on" min="0" max="8" value="0" oninput="onHookNumberInput('stroke_w', this.value, 'hk-stroke-val')" />
-                      </div>
-                      <div>
-                        <label class="field-label field-label--start" for="hk-stroke-color">Warna tepi</label>
-                        <div class="color-field">
-                          <input type="color" id="hk-stroke-color" value="#000000" class="color-circle-input" oninput="onHookColorInput('stroke_color', this.value, 'hk-stroke-hex')" />
-                          <span id="hk-stroke-hex" class="hex">#000000</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="control-grid two">
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-shadow-range">Bayangan</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-shadow-val" min="0" max="12" step="1" value="0" aria-label="Bayangan teks (piksel)" />
-                            <span class="unit">px</span>
-                            <button type="button" class="control-reset" title="Reset bayangan teks" aria-label="Reset bayangan teks">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-shadow-range" min="0" max="12" value="0" oninput="onHookNumberInput('shadow', this.value, 'hk-shadow-val')" />
-                      </div>
-                      <div>
-                        <label class="field-label field-label--start" for="hk-shadow-color">Warna bayang</label>
-                        <div class="color-field">
-                          <input type="color" id="hk-shadow-color" value="#000000" class="color-circle-input" oninput="onHookColorInput('shadow_color', this.value, 'hk-shadow-hex')" />
-                          <span id="hk-shadow-hex" class="hex">#000000</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="control-grid two">
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-letterspacing-range">Jarak huruf</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-letterspacing-val" min="-5" max="30" step="1" value="0" aria-label="Jarak huruf (piksel)" />
-                            <span class="unit">px</span>
-                            <button type="button" class="control-reset" title="Reset jarak huruf" aria-label="Reset jarak huruf">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-letterspacing-range" min="-5" max="30" value="0" oninput="onHookNumberInput('letter_spacing', this.value, 'hk-letterspacing-val')" />
-                      </div>
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-rotate-range">Rotasi</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-rotate-val" min="-30" max="30" step="1" value="0" aria-label="Rotasi (derajat)" />
-                            <span class="unit">&#176;</span>
-                            <button type="button" class="control-reset" title="Reset rotasi" aria-label="Reset rotasi">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-rotate-range" min="-30" max="30" value="0" oninput="onHookNumberInput('rotate', this.value, 'hk-rotate-val')" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <div class="field-label field-label--start" id="hk-maxlines-label">Maks baris</div>
-                      <div class="segmented" id="hk-maxlines-seg" role="group" aria-labelledby="hk-maxlines-label">
-                        <button type="button" class="seg-btn" id="hk-maxlines-1" onclick="setHookMaxLines(1)" aria-pressed="false">1</button>
-                        <button type="button" class="seg-btn" id="hk-maxlines-2" onclick="setHookMaxLines(2)" aria-pressed="false">2</button>
-                        <button type="button" class="seg-btn active" id="hk-maxlines-3" onclick="setHookMaxLines(3)" aria-pressed="true">3</button>
-                        <button type="button" class="seg-btn" id="hk-maxlines-4" onclick="setHookMaxLines(4)" aria-pressed="false">4</button>
-                      </div>
-                    </div>
-
-                    <div class="control-grid two">
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-ypos-range">Posisi Y</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-ypos-val" min="5" max="50" step="1" value="12" aria-label="Posisi hook (persen)" />
-                            <span class="unit">%</span>
-                            <button type="button" class="control-reset" title="Reset posisi hook" aria-label="Reset posisi hook">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-ypos-range" min="5" max="50" value="12" oninput="onHookNumberInput('y_percent', this.value, 'hk-ypos-val')" />
-                      </div>
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="hk-duration-range">Durasi</label>
-                          <div class="control-value">
-                            <input type="number" id="hk-duration-val" min="1" max="10" step="0.5" value="3" aria-label="Durasi hook (detik)" />
-                            <span class="unit">s</span>
-                            <button type="button" class="control-reset" title="Reset durasi hook" aria-label="Reset durasi hook">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="hk-duration-range" min="1" max="10" step="0.5" value="3" oninput="onHookNumberInput('display_seconds', this.value, 'hk-duration-val')" />
-                      </div>
-                    </div>
-
-                    <div class="tuning-actions">
-                      <button type="button" class="btn btn-sm btn-secondary" onclick="saveAsDefaultHookTemplate()" title="Simpan gaya hook ini sebagai gaya bawaan">Simpan bawaan</button>
-                      <span id="hk-save-status" class="save-status" role="status" aria-live="polite"></span>
-                    </div>
-                  </div>
-                </details>
-              </div>
-            </details>
-
-            <!-- Accordion 2: Subtitle -->
-            <details class="insp-group" id="acc-subtitle" open>
-              <summary class="insp-summary">
-                <span class="insp-summary-left">
-                  <svg class="insp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-                  <span class="insp-title">Subtitle</span>
-                </span>
-                <label class="switch" onclick="event.stopPropagation()" title="Aktifkan / nonaktifkan subtitle">
-                  <input type="checkbox" id="ed-subtitles-enabled" checked onchange="toggleSubtitlesEnabled(this.checked)" aria-label="Aktifkan subtitle" />
-                  <span class="slider"></span>
-                </label>
-              </summary>
-              <div class="insp-body" id="ed-subtitle-controls">
-                <div class="preset-grid-2short" role="group" aria-label="Preset gaya subtitle">
-                  <div class="preset-card-2s" id="preset-super_simple" role="button" tabindex="0" aria-pressed="false" onclick="select2ShortPreset('super_simple')">
-                    <span class="preset-2s-label">SUPER SIMPEL</span>
-                  </div>
-                  <div class="preset-card-2s" id="preset-simple_boxy" role="button" tabindex="0" aria-pressed="false" onclick="select2ShortPreset('simple_boxy')">
-                    <span class="preset-2s-label preset-2s-chip">SIMPLE BOXY</span>
-                  </div>
-                  <div class="preset-card-2s" id="preset-subtitles" role="button" tabindex="0" aria-pressed="false" onclick="select2ShortPreset('subtitles')">
-                    <span class="preset-2s-label preset-2s-label--subtitles">SUBTITLES</span>
-                  </div>
-                  <div class="preset-card-2s" id="preset-spoken" role="button" tabindex="0" aria-pressed="false" onclick="select2ShortPreset('spoken')">
-                    <span class="preset-2s-label preset-2s-label--spoken">SPOKEN</span>
-                  </div>
-                  <div class="preset-card-2s active" id="preset-they_are_spoken" role="button" tabindex="0" aria-pressed="true" onclick="select2ShortPreset('they_are_spoken')">
-                    <div class="preset-2s-stack">
-                      <div class="preset-2s-label">THEY ARE</div>
-                      <div class="preset-2s-label preset-2s-chip">SPOKEN</div>
-                    </div>
-                  </div>
-                  <div class="preset-card-2s" id="preset-hormozi" role="button" tabindex="0" aria-pressed="false" onclick="select2ShortPreset('hormozi')">
-                    <span class="preset-2s-label preset-2s-label--hormozi">HORMOZI</span>
-                  </div>
-                </div>
-
-                <div class="control-grid two">
-                  <div>
-                    <label class="field-label field-label--start" for="ed-font-family">Font</label>
-                    <select id="ed-font-family" class="form-select" onchange="setFontFamily(this.value)">
-                      <option value="Poppins">Poppins (Modern Shorts)</option>
-                      <option value="Anton">Anton (Hormozi Punch)</option>
-                      <option value="Bangers">Bangers (Comic Pop)</option>
-                      <option value="Montserrat">Montserrat (Extra Bold)</option>
-                      <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
-                      <option value="Inter">Inter (Clean)</option>
-                      <option value="Manrope">Manrope</option>
-                      <option value="JetBrains Mono">JetBrains Mono</option>
-                      <option value="Arial Black">Arial Black</option>
-                      <option value="Impact">Impact</option>
-                      <option value="Arial">Arial</option>
-                      <option value="Segoe UI">Segoe UI</option>
-                      <option value="Trebuchet MS">Trebuchet MS</option>
-                      <option value="Tahoma">Tahoma</option>
-                      <option value="Verdana">Verdana</option>
-                      <option value="Calibri">Calibri</option>
-                    </select>
-                  </div>
-                  <div class="control-row">
-                    <div class="control-row-head">
-                      <label class="field-label" for="ed-font-size-range">Ukuran</label>
-                      <div class="control-value">
-                        <input type="number" id="ed-font-size-input" min="40" max="110" step="1" value="75" aria-label="Ukuran font subtitle (piksel)" oninput="setFontSize(this.value)" />
-                        <span class="unit">px</span>
-                        <button type="button" class="control-reset" title="Reset ukuran font" aria-label="Reset ukuran font">&#8634;</button>
-                      </div>
-                    </div>
-                    <input type="range" id="ed-font-size-range" min="40" max="110" value="75" oninput="setFontSize(this.value)" />
-                  </div>
-                </div>
-
-                <div class="control-grid two">
-                  <div>
-                    <label class="field-label field-label--start" for="ed-text-color-picker">Warna teks</label>
-                    <div class="color-field">
-                      <input type="color" id="ed-text-color-picker" class="color-circle-input" value="#FFFFFF" oninput="setTextColor(this.value)" onchange="setTextColor(this.value)" />
-                      <span id="ed-text-color-hex" class="hex">#FFFFFF</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label class="field-label field-label--start" for="ed-color-chip">Sorotan kata</label>
-                    <div class="color-field">
-                      <input type="color" id="ed-color-chip" class="color-circle-input" value="#0169EE" oninput="setHighlightColor(this.value)" onchange="setHighlightColor(this.value)" aria-label="Warna pil sorotan kata" />
-                      <span id="ed-color-chip-hex" class="hex">#0169EE</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="color-quick" role="group" aria-label="Warna cepat subtitle">
-                  <span class="color-quick-label">Warna cepat</span>
-                  <button type="button" class="color-dot-btn color-dot--gold" onclick="setHighlightColor('#FFE600')" title="Kuning Emas" aria-label="Kuning Emas"></button>
-                  <button type="button" class="color-dot-btn color-dot--green" onclick="setHighlightColor('#00FF66')" title="Hijau Neon" aria-label="Hijau Neon"></button>
-                  <button type="button" class="color-dot-btn color-dot--cyan" onclick="setHighlightColor('#00E5FF')" title="Sian Cyber" aria-label="Sian Cyber"></button>
-                  <button type="button" class="color-dot-btn color-dot--pink" onclick="setHighlightColor('#FF0077')" title="Pink Viral" aria-label="Pink Viral"></button>
-                  <button type="button" class="color-dot-btn color-dot--orange" onclick="setHighlightColor('#FF7A00')" title="Oranye Cerah" aria-label="Oranye Cerah"></button>
-                  <button type="button" class="color-dot-btn color-dot--white" onclick="setHighlightColor('#FFFFFF')" title="Putih Bersih" aria-label="Putih Bersih"></button>
-                </div>
-
-                <div class="insp-pos-row">
-                  <div class="segmented" role="group" aria-label="Posisi subtitle">
-                    <button type="button" class="seg-btn" id="pos-top" onclick="setSubtitlePosition('top')" title="Pindahkan subtitle ke area atas">Atas</button>
-                    <button type="button" class="seg-btn" id="pos-center" onclick="setSubtitlePosition('center')" title="Pindahkan subtitle ke tengah">Tengah</button>
-                    <button type="button" class="seg-btn active" id="pos-bottom" onclick="setSubtitlePosition('bottom')" title="Pindahkan subtitle ke area bawah">Bawah</button>
-                  </div>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-anti-collision" onclick="autoFixTextCollision()" title="Atur otomatis Hook di atas dan Subtitle di bawah agar tidak saling tumpuk">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                    <span>Tata Rapi</span>
-                  </button>
-                </div>
-
-                <div class="toggle-row toggle-row--compact">
-                  <span class="toggle-label" id="toggle-auto-emoji-label" title="Otomatis menyematkan ikon emoji viral pada kata kunci subtitle (uang 💸, api 🔥, roket 🚀, dsb.)">Auto-Emoji Subtitle</span>
-                  <label class="switch" title="Aktifkan emoji otomatis pada subtitle">
-                    <input type="checkbox" id="ed-toggle-auto-emoji" onchange="toggleAutoEmoji(this.checked)" aria-labelledby="toggle-auto-emoji-label" />
-                    <span class="slider"></span>
-                  </label>
-                </div>
-
-                <div>
-                  <label class="field-label field-label--start">Animasi kata</label>
-                  <div class="segmented" id="ed-quick-transition-seg" role="group" aria-label="Animasi kata subtitle">
-                    <button type="button" class="seg-btn" id="qtran-none" onclick="setSubtitleTransition('none')" aria-pressed="false">Diam</button>
-                    <button type="button" class="seg-btn active" id="qtran-word-bounce" onclick="setSubtitleTransition('word_bounce')" aria-pressed="true">Mantul</button>
-                    <button type="button" class="seg-btn" id="qtran-word-pop" onclick="setSubtitleTransition('word_pop')" aria-pressed="false">Pop</button>
-                    <button type="button" class="seg-btn" id="qtran-word-slide" onclick="setSubtitleTransition('word_slide')" aria-pressed="false">Naik</button>
-                  </div>
-                </div>
-
-                <div class="control-row" id="ed-sub-bounce-row">
-                  <div class="control-row-head">
-                    <label class="field-label" for="ed-sub-bounce-range">Intensitas animasi</label>
-                    <div class="control-value">
-                      <span id="ed-sub-bounce-val" class="mono" style="font-size: 11.5px; font-weight: 600; color: var(--text);">50%</span>
-                      <button type="button" class="control-reset" onclick="setSubtitleBounceIntensity(0.5)" title="Reset intensitas animasi" aria-label="Reset intensitas animasi">&#8634;</button>
-                    </div>
-                  </div>
-                  <input type="range" id="ed-sub-bounce-range" min="0" max="150" step="10" value="50" oninput="setSubtitleBounceIntensity(this.value / 100)" />
-                </div>
-
-                <details class="ed-adv" id="adv-subtitle">
-                  <summary>Lanjutan Subtitle (mode, animasi, pemecahan, outline)</summary>
-                  <div class="ed-adv-body">
-                    <div class="control-grid two">
-                      <div>
-                        <label class="field-label field-label--start">Mode</label>
-                        <div class="segmented" id="submode-seg" role="group" aria-label="Mode subtitle">
-                          <button type="button" class="seg-btn active" id="submode-karaoke" onclick="setSubMode('karaoke')" aria-pressed="true">Karaoke</button>
-                          <button type="button" class="seg-btn" id="submode-line" onclick="setSubMode('line')" aria-pressed="false">Baris</button>
-                        </div>
-                      </div>
-                      <div>
-                        <label class="field-label field-label--start" for="ed-font-weight">Ketebalan font</label>
-                        <select id="ed-font-weight" class="form-select" onchange="setFontWeight(this.value)">
-                          <option value="900">Sangat tebal</option>
-                          <option value="700" selected>Tebal</option>
-                          <option value="400">Normal</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label class="field-label field-label--start">Transisi kata</label>
-                      <div class="pill-group" role="group" aria-label="Transisi subtitle">
-                        <button type="button" class="pill-btn" id="tran-none" onclick="setSubtitleTransition('none')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Tidak ada</button>
-                        <button type="button" class="pill-btn" id="tran-sub-bounce" onclick="setSubtitleTransition('sub_bounce')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Baris memantul</button>
-                        <button type="button" class="pill-btn" id="tran-sub-slide" onclick="setSubtitleTransition('sub_slide')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Baris naik</button>
-                        <button type="button" class="pill-btn active" id="tran-word-bounce" onclick="setSubtitleTransition('word_bounce')" aria-pressed="true"><span class="check-icon" aria-hidden="true">&#10003;</span>Kata memantul</button>
-                        <button type="button" class="pill-btn" id="tran-word-pop" onclick="setSubtitleTransition('word_pop')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Kata pop</button>
-                        <button type="button" class="pill-btn" id="tran-word-slide" onclick="setSubtitleTransition('word_slide')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Kata naik</button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label class="field-label field-label--start">Jenis sorotan</label>
-                      <div class="pill-group" role="group" aria-label="Jenis sorotan kata">
-                        <button type="button" class="pill-btn" id="hl-none" onclick="setHighlightType('none')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Tidak ada</button>
-                        <button type="button" class="pill-btn" id="hl-current" onclick="setHighlightType('current')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Kata aktif</button>
-                        <button type="button" class="pill-btn" id="hl-upto" onclick="setHighlightType('upto')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Sampai kata aktif</button>
-                        <button type="button" class="pill-btn active" id="hl-background" onclick="setHighlightType('background')" aria-pressed="true"><span class="check-icon" aria-hidden="true">&#10003;</span>Latar kata</button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label class="field-label field-label--start">Pemecahan baris</label>
-                      <div class="pill-group" role="group" aria-label="Pemecahan subtitle">
-                        <button type="button" class="pill-btn" id="split-oneword" onclick="setSplitting('oneword')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Satu kata</button>
-                        <button type="button" class="pill-btn" id="split-10letters" onclick="setSplitting('10letters')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>10 huruf</button>
-                        <button type="button" class="pill-btn" id="split-15letters" onclick="setSplitting('15letters')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>15 huruf</button>
-                        <button type="button" class="pill-btn active" id="split-20letters" onclick="setSplitting('20letters')" aria-pressed="true"><span class="check-icon" aria-hidden="true">&#10003;</span>20 huruf</button>
-                        <button type="button" class="pill-btn" id="split-25letters" onclick="setSplitting('25letters')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>25 huruf</button>
-                        <button type="button" class="pill-btn" id="split-30letters" onclick="setSplitting('30letters')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>30 huruf</button>
-                        <button type="button" class="pill-btn" id="split-none" onclick="setSplitting('none')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Tidak ada</button>
-                      </div>
-                    </div>
-
-                    <div class="control-row">
-                      <div class="control-row-head">
-                        <label class="field-label" for="ed-words-per-phrase">Maks kata per baris</label>
-                        <div class="control-value">
-                          <input type="number" id="ed-words-per-phrase-val" min="2" max="8" step="1" value="8" aria-label="Maks kata per baris" />
-                          <span class="unit">kata</span>
-                          <button type="button" class="control-reset" title="Reset maks kata per baris" aria-label="Reset maks kata per baris">&#8634;</button>
-                        </div>
-                      </div>
-                      <input type="range" id="ed-words-per-phrase" min="2" max="8" value="8" oninput="setWordsPerPhrase(this.value)" />
-                    </div>
-
-                    <div class="control-grid two">
-                      <div>
-                        <label class="field-label field-label--start" for="ed-outline-color-picker">Warna outline</label>
-                        <div class="color-field">
-                          <input type="color" id="ed-outline-color-picker" class="color-circle-input" value="#000000" onchange="setOutlineColor(this.value)" />
-                          <span id="ed-outline-color-hex" class="hex">#000000</span>
-                        </div>
-                      </div>
-                      <div class="control-row">
-                        <div class="control-row-head">
-                          <label class="field-label" for="ed-outline-stroke-range">Ukuran outline</label>
-                          <div class="control-value">
-                            <input type="number" id="ed-outline-stroke-input" min="0" max="10" step="1" value="0" aria-label="Ukuran outline (piksel)" oninput="setOutlineWidth(this.value)" />
-                            <span class="unit">px</span>
-                            <button type="button" class="control-reset" title="Reset ukuran outline" aria-label="Reset ukuran outline">&#8634;</button>
-                          </div>
-                        </div>
-                        <input type="range" id="ed-outline-stroke-range" min="0" max="10" value="0" oninput="setOutlineWidth(this.value)" />
-                      </div>
-                    </div>
-
-                    <div class="control-row">
-                      <div class="control-row-head">
-                        <label class="field-label" for="ed-sub-shadow">Bayangan teks</label>
-                        <div class="control-value">
-                          <input type="number" id="ed-sub-shadow-val" min="0" max="20" step="1" value="0" aria-label="Bayangan teks subtitle (piksel)" />
-                          <span class="unit">px</span>
-                          <button type="button" class="control-reset" title="Reset bayangan teks" aria-label="Reset bayangan teks">&#8634;</button>
-                        </div>
-                      </div>
-                      <input type="range" id="ed-sub-shadow" min="0" max="20" value="0" oninput="setSubShadow(this.value)" />
-                    </div>
-
-                    <div class="setting-box-card setting-box-card--rows">
-                      <div class="toggle-row toggle-row--compact">
-                        <span class="toggle-label" id="toggle-uppercase-label">Kapital otomatis</span>
-                        <label class="switch">
-                          <input type="checkbox" id="ed-toggle-uppercase" checked onchange="setAllCaps(this.checked)" aria-labelledby="toggle-uppercase-label" />
-                          <span class="slider"></span>
-                        </label>
-                      </div>
-                      <div class="toggle-row toggle-row--compact">
-                        <span class="toggle-label" id="toggle-box-label">Kotak latar</span>
-                        <label class="switch">
-                          <input type="checkbox" id="ed-toggle-box" onchange="setBox(this.checked)" aria-labelledby="toggle-box-label" />
-                          <span class="slider"></span>
-                        </label>
-                      </div>
-                      <div id="ed-box-color-row" class="box-color-row" hidden>
-                        <div class="control-grid two">
-                          <div>
-                            <label class="field-label field-label--start" for="ed-box-color-picker">Warna kotak</label>
-                            <div class="color-field">
-                              <input type="color" id="ed-box-color-picker" class="color-circle-input" value="#000000" onchange="setSubBoxColor(this.value)" />
-                              <span id="ed-box-color-hex" class="hex">#000000</span>
-                            </div>
-                          </div>
-                          <div class="control-row">
-                            <div class="control-row-head">
-                              <label class="field-label" for="ed-sub-box-opacity">Opasitas</label>
-                              <div class="control-value">
-                                <input type="number" id="ed-sub-box-opacity-val" min="0" max="100" step="1" value="65" aria-label="Opasitas kotak subtitle (persen)" />
-                                <span class="unit">%</span>
-                                <button type="button" class="control-reset" title="Reset opasitas kotak" aria-label="Reset opasitas kotak">&#8634;</button>
-                              </div>
-                            </div>
-                            <input type="range" id="ed-sub-box-opacity" min="0" max="100" value="65" oninput="setSubBoxOpacity(this.value)" />
-                          </div>
-                        </div>
-                      </div>
-                      <div class="toggle-row toggle-row--compact">
-                        <span class="toggle-label" id="toggle-word-reveal-label">Kata per kata</span>
-                        <label class="switch">
-                          <input type="checkbox" id="ed-toggle-word-reveal" onchange="setWordReveal(this.checked)" aria-labelledby="toggle-word-reveal-label" />
-                          <span class="slider"></span>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-                </details>
-              </div>
-            </details>
-          </div>
 
           <!-- TAB 2: NASKAH (Transkrip Kata + Caption) -->
           <div class="ed-panel" data-group="script" role="tabpanel" id="ed-panel-script" aria-labelledby="ed-tab-script" hidden>
@@ -1274,7 +722,7 @@
               <summary class="insp-summary">
                 <span class="insp-summary-left">
                   <svg class="insp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-                  <span class="insp-title">Motion &amp; Retensi</span>
+                  <span class="insp-title">Gerak Kamera</span>
                 </span>
               </summary>
               <div class="insp-body">
@@ -1298,35 +746,6 @@
                     </div>
                   </div>
                   <input type="range" id="ed-motion-intensity" min="50" max="200" step="10" value="100" oninput="setMotionIntensity(this.value / 100)" />
-                </div>
-
-                <div>
-                  <label class="field-label field-label--start">Animasi banner hook</label>
-                  <div class="pill-group" role="group" aria-label="Animasi hook">
-                    <button type="button" class="pill-btn active" id="hkanim-pop" onclick="setHookAnimation('pop')" aria-pressed="true"><span class="check-icon" aria-hidden="true">&#10003;</span>Pop</button>
-                    <button type="button" class="pill-btn" id="hkanim-slide_up" onclick="setHookAnimation('slide_up')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Slide Naik</button>
-                    <button type="button" class="pill-btn" id="hkanim-slide_down" onclick="setHookAnimation('slide_down')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Slide Turun</button>
-                    <button type="button" class="pill-btn" id="hkanim-fade" onclick="setHookAnimation('fade')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Fade</button>
-                    <button type="button" class="pill-btn" id="hkanim-none" onclick="setHookAnimation('none')" aria-pressed="false"><span class="check-icon" aria-hidden="true">&#10003;</span>Statis</button>
-                  </div>
-                </div>
-
-                <div class="control-grid two">
-                  <div>
-                    <label class="field-label field-label--start">Retention bar</label>
-                    <div class="segmented" id="ed-progress-bar-seg" role="group" aria-label="Posisi progress bar">
-                      <button type="button" class="seg-btn" id="pbar-none" onclick="setProgressBarMode('none')" aria-pressed="false">Mati</button>
-                      <button type="button" class="seg-btn active" id="pbar-top" onclick="setProgressBarMode('top')" aria-pressed="true">Atas</button>
-                      <button type="button" class="seg-btn" id="pbar-bottom" onclick="setProgressBarMode('bottom')" aria-pressed="false">Bawah</button>
-                    </div>
-                  </div>
-                  <div>
-                    <label class="field-label field-label--start" for="ed-progress-bar-color">Warna bar</label>
-                    <div class="color-field">
-                      <input type="color" id="ed-progress-bar-color" value="#FFE600" class="color-circle-input" oninput="setProgressBarColor(this.value)" />
-                      <span id="ed-progress-bar-color-hex" class="hex">#FFE600</span>
-                    </div>
-                  </div>
                 </div>
               </div>
             </details>
@@ -1544,6 +963,94 @@
             </details>
           </div>
 
+          <!-- TAB 1: CLAUDE MOTION (Remotion + AI Motion Director) -->
+          <div class="ed-panel" data-group="motion" role="tabpanel" id="ed-panel-motion" aria-labelledby="ed-tab-motion">
+            <details class="insp-group" id="acc-motion-engine" open>
+              <summary class="insp-summary">
+                <span class="insp-summary-left">
+                  <svg class="insp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span class="insp-title">Mode Claude Motion</span>
+                </span>
+              </summary>
+              <div class="insp-body">
+
+                <div class="motion-status-banner {{ 'is-ready' if remotion_ready else 'is-warn' }}" id="ed-motion-status-banner">
+                  {% if remotion_ready %}
+                  Sidecar Remotion siap. Storyboard editorial &amp; animasi SVG dirender saat ekspor.
+                  {% else %}
+                  {{ remotion_detail or 'Sidecar Remotion belum siap di sistem ini.' }}
+                  {% endif %}
+                </div>
+
+                <div id="ed-motion-controls" class="motion-controls-group">
+                  <div>
+                    <label class="field-label field-label--start">Mode komposisi</label>
+                    <div class="segmented" id="ed-motion-mode-seg" role="group" aria-label="Pilih mode komposisi Claude Motion">
+                      <button type="button" class="seg-btn active" id="motion-mode-hybrid" onclick="setMotionMode('hybrid')" aria-pressed="true">Hybrid</button>
+                      <button type="button" class="seg-btn" id="motion-mode-talking_overlay" onclick="setMotionMode('talking_overlay')" aria-pressed="false">Overlay</button>
+                      <button type="button" class="seg-btn" id="motion-mode-faceless" onclick="setMotionMode('faceless')" aria-pressed="false">Faceless</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-box-card setting-box-card--rows" style="padding: 0;">
+                    <div class="toggle-row toggle-row--compact">
+                      <span class="toggle-label" id="toggle-motion-autodirect-label" title="Otomatis minta AI Motion Director menyusun scene jika storyboard masih kosong saat render">AI Motion Director otomatis</span>
+                      <label class="switch">
+                        <input type="checkbox" id="ed-motion-autodirect" checked onchange="setMotionAutoDirect(this.checked)" aria-labelledby="toggle-motion-autodirect-label" />
+                        <span class="slider"></span>
+                      </label>
+                    </div>
+                    <div class="toggle-row toggle-row--compact">
+                      <span class="toggle-label" id="toggle-motion-captions-label" title="Tampilkan caption editorial bersih tanpa kotak di bagian bawah pembicara">Teks pembicara (boxless)</span>
+                      <label class="switch">
+                        <input type="checkbox" id="ed-motion-show-captions" checked onchange="setMotionShowCaptions(this.checked)" aria-labelledby="toggle-motion-captions-label" />
+                        <span class="slider"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div id="ed-motion-subcontrols" class="motion-subcontrols-group">
+              <details class="insp-group" id="acc-motion-theme" open>
+                <summary class="insp-summary">
+                  <span class="insp-summary-left">
+                    <svg class="insp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    <span class="insp-title">Tema Editorial</span>
+                  </span>
+                </summary>
+                <div class="insp-body">
+                  <div class="motion-theme-grid" id="ed-motion-theme-grid" role="radiogroup" aria-label="Pilih tema Claude Motion"></div>
+                </div>
+              </details>
+
+              <details class="insp-group" id="acc-motion-storyboard" open>
+                <summary class="insp-summary">
+                  <span class="insp-summary-left">
+                    <svg class="insp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    <span class="insp-title">Storyboard Adegan</span>
+                  </span>
+                </summary>
+                <div class="insp-body">
+                  <div class="motion-storyboard-actions">
+                    <button type="button" class="btn btn-xs btn-primary" id="btn-motion-generate-ai" onclick="generateMotionPlan(true)" title="Susun adegan otomatis menggunakan AI LLM Director">&#10022; Susun Scene AI</button>
+                    <button type="button" class="btn btn-xs btn-secondary" id="btn-motion-generate-fast" onclick="generateMotionPlan(false)" title="Susun pola scene deterministik secara instan tanpa LLM">Pola Cepat</button>
+                    <button type="button" class="btn btn-xs btn-secondary" id="btn-motion-add-scene" onclick="addMotionScene()" title="Tambah 1 adegan baru">+ Scene</button>
+                    <button type="button" class="btn btn-xs btn-ghost" id="btn-motion-clear-scenes" onclick="clearMotionScenes()" title="Kosongkan storyboard (AI akan menyusun otomatis saat render)">Reset</button>
+                  </div>
+
+                  <div class="motion-plan-meta" id="ed-motion-plan-meta">
+                    <span class="motion-source-pill" id="ed-motion-source-pill">Auto saat render</span>
+                    <button type="button" class="btn btn-xs btn-ghost" id="btn-motion-close-gaps" onclick="normalizeMotionScenesUi()" title="Rapatkan durasi scene agar menyambung 0s sampai akhir klip">Tutup celah</button>
+                  </div>
+
+                  <div class="motion-scenes-list" id="ed-motion-scenes-list"></div>
+                </div>
+              </details>
+            </div>
+          </div>
+
           </div>
         </div>
       </div>
@@ -1554,7 +1061,7 @@
           <button type="button" class="btn btn-secondary" id="btn-editor-reset" onclick="resetEditorAll()">Reset semua</button>
           <button type="button" class="btn btn-secondary" id="btn-editor-save" onclick="saveEditorExplicit()">Simpan</button>
           <button type="button" class="btn btn-secondary" onclick="closeEditor()">&larr; Kembali</button>
-          <button type="button" class="btn btn-render" id="btn-submit-render" onclick="submitCustomRender()">Render klip ini</button>
+          <button type="button" class="btn btn-render" id="btn-submit-render" onclick="submitCustomRender()">&#10022; Render Claude Motion</button>
         </div>
       </div>
     </div>
@@ -1651,6 +1158,10 @@
 
 <script>
     const jobId = "{{ job.id }}";
+    const JOB_SETTINGS = {{ (job_settings or {}) | tojson }};
+    const MOTION_PRESETS = {{ (motion_presets or []) | tojson }};
+    const REMOTION_READY = {{ 'true' if remotion_ready else 'false' }};
+    const REMOTION_DETAIL = {{ (remotion_detail or '') | tojson }};
     let isFinished = false;
     const activelyRendering = new Set();
     const activelyEnsuring = new Set();
@@ -1736,6 +1247,7 @@
         end_s: {{ c.end_s }},
         duration: {{ c.duration }},
         segments: {{ (c.segments or None)|tojson }},
+        style_overrides: {{ (c.style_overrides or None)|tojson }},
         rendered: {{ 'true' if c.rendered else 'false' }},
         needs_download: {{ 'true' if c.needs_download else 'false' }},
         status: {{ c.status|tojson }},
@@ -1811,6 +1323,17 @@
       bgmTrack: null,
       bgmVolume: 0.18,
       bgmDuck: true,
+      renderEngine: 'remotion',
+      motion: {
+        mode: (JOB_SETTINGS && JOB_SETTINGS.motion && JOB_SETTINGS.motion.mode) || 'hybrid',
+        theme: (JOB_SETTINGS && JOB_SETTINGS.motion && JOB_SETTINGS.motion.theme) || 'claude_editorial',
+        auto_direct: (JOB_SETTINGS && JOB_SETTINGS.motion && JOB_SETTINGS.motion.auto_direct !== undefined) ? Boolean(JOB_SETTINGS.motion.auto_direct) : true,
+        show_captions: (JOB_SETTINGS && JOB_SETTINGS.motion && JOB_SETTINGS.motion.show_captions !== undefined) ? Boolean(JOB_SETTINGS.motion.show_captions) : true,
+        show_hook: false,
+        scenes: null,
+        plan_source: null,
+        plan_model: null,
+      },
       facetrackData: [], facetrackLoaded: false,
       words: [], wordsLoaded: false,
     };
@@ -2075,6 +1598,9 @@
     function syncEditorDisabledStates() {
       setEditorGroupDisabled('ed-hook-controls', !editorState.hookEnabled);
       setEditorGroupDisabled('ed-subtitle-controls', !editorState.subtitlesEnabled);
+      const isMotion = editorState.renderEngine === 'remotion';
+      setEditorGroupDisabled('ed-motion-controls', !isMotion);
+      setEditorGroupDisabled('ed-motion-subcontrols', !isMotion);
     }
 
     // Wire the canonical control row: typed number <-> slider, plus reset button.
@@ -2148,6 +1674,17 @@
       editorState.bgmTrack = null;
       editorState.bgmVolume = 0.18;
       editorState.bgmDuck = true;
+      editorState.renderEngine = 'remotion';
+      editorState.motion = {
+        mode: 'hybrid',
+        theme: 'claude_editorial',
+        auto_direct: true,
+        show_captions: true,
+        show_hook: false,
+        scenes: null,
+        plan_source: null,
+        plan_model: null,
+      };
       document.querySelectorAll('.preset-card-2s').forEach((el) => {
         const on = el.id === 'preset-they_are_spoken';
         el.classList.toggle('active', on);
@@ -2156,6 +1693,10 @@
       syncAudioUIFromState();
       syncUIFromState();
       syncHookUIFromState();
+      syncMotionUIFromState();
+      renderMotionThemeGrid();
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
       syncEditorDisabledStates();
       updateLivePreview();
       markEditorDirty();
@@ -2275,6 +1816,10 @@
       const text = document.getElementById('live-hook-text');
       if (!box || !frame || !text) return;
 
+      if (editorState.renderEngine === 'remotion') {
+        box.style.display = 'none';
+        return;
+      }
       const v = document.getElementById('ed-video');
       const t = v ? (v.currentTime || 0) : 0;
       const inHookWindow = editorState.hookAlwaysPreview || t < hookDurationSec();
@@ -2791,6 +2336,10 @@
       const subBox = document.getElementById('live-sub-box');
       const badge = document.getElementById('canvas-collision-badge');
       if (!badge) return;
+      if (editorState.renderEngine === 'remotion') {
+        badge.style.display = 'none';
+        return;
+      }
       if (!hookBox || !subBox || hookBox.style.display === 'none' || subBox.style.display === 'none') {
         badge.style.display = 'none';
         return;
@@ -3660,6 +3209,28 @@
         if (aud.bgm_duck !== undefined) editorState.bgmDuck = Boolean(aud.bgm_duck);
         syncAudioUIFromState();
       }
+      editorState.renderEngine = 'remotion';
+      const baseM = defaultMotionState();
+      if (st.motion && typeof st.motion === 'object') {
+        const sm = st.motion;
+        if (MOTION_MODES.includes(sm.mode)) baseM.mode = sm.mode;
+        if (typeof sm.theme === 'string' && sm.theme) baseM.theme = sm.theme;
+        if (sm.auto_direct !== undefined) baseM.auto_direct = Boolean(sm.auto_direct);
+        if (sm.show_captions !== undefined) baseM.show_captions = Boolean(sm.show_captions);
+        if (Array.isArray(sm.scenes) && sm.scenes.length) {
+          baseM.scenes = cloneMotionScenes(sm.scenes);
+          baseM.plan_source = sm.plan_source || 'llm';
+        } else {
+          baseM.scenes = null;
+          baseM.plan_source = null;
+        }
+      }
+      editorState.motion = baseM;
+      syncMotionUIFromState();
+      renderMotionThemeGrid();
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
+      renderMotionStageOverlay();
     }
 
     function buildStyleOverridesPayload() {
@@ -3736,7 +3307,8 @@
           bgm_track: editorState.bgmTrack ? String(editorState.bgmTrack) : null,
           bgm_volume: typeof editorState.bgmVolume === 'number' ? editorState.bgmVolume : 0.18,
           bgm_duck: Boolean(editorState.bgmDuck ?? true),
-        }
+        },
+        ...buildMotionStyleFields(),
       };
     }
 
@@ -3896,15 +3468,19 @@
       editorState.bgmTrack = null;
       editorState.bgmVolume = 0.18;
       editorState.bgmDuck = true;
-      if (clip.style_overrides && clip.style_overrides.audio) {
-        const ca = clip.style_overrides.audio;
-        if (ca.bgm_track !== undefined) editorState.bgmTrack = ca.bgm_track || null;
-        if (typeof ca.bgm_volume === 'number') editorState.bgmVolume = ca.bgm_volume;
-        if (ca.bgm_duck !== undefined) editorState.bgmDuck = Boolean(ca.bgm_duck);
+      editorState.renderEngine = defaultRenderEngine();
+      editorState.motion = defaultMotionState();
+      if (clip.style_overrides) {
+        hydrateEditorFromClip(clip);
       }
       syncAudioUIFromState();
       syncUIFromState();
       syncHookUIFromState();
+      syncMotionUIFromState();
+      renderMotionThemeGrid();
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
+      renderMotionStageOverlay();
       syncEditorDisabledStates();
       editorState.dirty = false;
       syncDirtyBadge();
@@ -3920,14 +3496,13 @@
       loadClipWords(clipId);
       loadClipFaceTrack(clipId);
       loadBgmTracks();
-      renderBrandKitGallery();
       checkSafeZoneOverlap();
       document.getElementById('editor-modal').classList.add('open');
       const edBody = document.querySelector('.editor-body');
       if (edBody) edBody.scrollTop = 0;
       const edControls = document.querySelector('.editor-controls');
       if (edControls) edControls.scrollTop = 0;
-      activateEditorGroup('text');
+      activateEditorGroup('motion');
       updateCanvasScale();
       window.addEventListener('resize', updateCanvasScale);
     }
@@ -3974,6 +3549,7 @@
           clipsData[clipId].segments = clipData.segments;
           clipsData[clipId].duration = clipData.duration;
           clipsData[clipId].source_duration = clipData.source_duration;
+          clipsData[clipId].style_overrides = clipData.style_overrides;
         }
 
         const overrides = clipData.words_override || (clipData.style_overrides && clipData.style_overrides.subtitle && clipData.style_overrides.subtitle.words_override) || [];
@@ -4739,12 +4315,14 @@
         }
         renderSubtitleOverlay();
         renderHookOverlay();
+        renderMotionStageOverlay();
       };
       v.onseeked = () => {
         if (bg) bg.currentTime = v.currentTime;
         updateTimelineDisplay();
         renderSubtitleOverlay();
         renderHookOverlay();
+        renderMotionStageOverlay();
         updateFaceTrackPreview(true);
       };
     }
@@ -4835,6 +4413,11 @@
       const frame = document.getElementById('live-sub-frame');
       if (!el || !box) return;
 
+      if (editorState.renderEngine === 'remotion') {
+        box.style.display = 'none';
+        lastSubRenderKey = '';
+        return;
+      }
       const isSelected = (canvasSelectedElement === 'subtitle');
       if (!editorState.subtitlesEnabled && !isSelected) {
         box.style.display = 'none';
@@ -4998,16 +4581,29 @@
         track.setAttribute('aria-valuetext', formatTime(t) + ' dari ' + formatTime(dur));
       }
 
+      const isRemotion = editorState.renderEngine === 'remotion';
       const hookZone = document.getElementById('capcut-hook-highlight');
-      if (hookZone && dur > 0) {
-        const hookPct = Math.min(100, (hookDurationSec() / dur) * 100);
-        hookZone.style.width = hookPct + '%';
+      if (hookZone) {
+        if (isRemotion) {
+          hookZone.style.display = 'none';
+        } else {
+          hookZone.style.display = 'flex';
+          if (dur > 0) {
+            const hookPct = Math.min(100, (hookDurationSec() / dur) * 100);
+            hookZone.style.width = hookPct + '%';
+          }
+        }
       }
 
       const badge = document.getElementById('capcut-phase-badge');
       const badgeText = document.getElementById('capcut-phase-text');
       if (badge && badgeText) {
-        if (t <= hookDurationSec()) {
+        if (isRemotion) {
+          const { scene, idx } = activeMotionSceneAt(t);
+          const lbl = MOTION_SCENE_LABELS[scene.type] || scene.type || 'Motion';
+          badge.className = 'capcut-phase-badge is-motion';
+          badgeText.textContent = idx >= 0 ? ('S' + (idx + 1) + ' · ' + lbl) : '✦ Claude Motion';
+        } else if (t <= hookDurationSec()) {
           badge.className = 'capcut-phase-badge is-hook';
           badgeText.textContent = 'Hook (0s–' + hookDurationSec() + 's)';
         } else {
@@ -5015,6 +4611,7 @@
           badgeText.textContent = 'Konten klip';
         }
       }
+      if (isRemotion) syncActiveMotionTimelineAndCards(t);
 
       const playBtn = document.getElementById('ed-play-btn');
       const playIcon = document.getElementById('ed-play-icon');
@@ -5223,14 +4820,8 @@
 
     function activateEditorGroup(group) {
       let targetAcc = null;
-      if (group === 'quick' || group === 'text') {
-        group = 'text';
-      } else if (group === 'hook') {
-        group = 'text';
-        targetAcc = 'acc-hook';
-      } else if (group === 'subtitle') {
-        group = 'text';
-        targetAcc = 'acc-subtitle';
+      if (group === 'quick' || group === 'text' || group === 'hook' || group === 'subtitle') {
+        group = 'motion';
       } else if (group === 'detail') {
         group = 'video';
       }
@@ -5326,6 +4917,7 @@
       text.style.fontSize = Math.max(14, Math.round(editorState.fontSize * 0.26)) + 'px';
       renderSubtitleOverlay();
       renderHookOverlay();
+      renderMotionStageOverlay();
       updateLiveWatermark();
       checkTextCollision();
     }
@@ -6479,6 +6071,10 @@
       const bar = document.getElementById('live-progress-bar');
       const fill = document.getElementById('live-progress-fill');
       if (!bar || !fill) return;
+      if (editorState.renderEngine === 'remotion') {
+        bar.style.display = 'none';
+        return;
+      }
       const mode = editorState.progressBar || 'none';
       if (mode === 'none') {
         bar.style.display = 'none';
@@ -6901,7 +6497,8 @@
             bgm_track: editorState.bgmTrack ? String(editorState.bgmTrack) : null,
             bgm_volume: typeof editorState.bgmVolume === 'number' ? editorState.bgmVolume : 0.18,
             bgm_duck: Boolean(editorState.bgmDuck ?? true),
-          }
+          },
+          ...buildMotionStyleFields(),
         },
         audio: {
           bgm_track: editorState.bgmTrack ? String(editorState.bgmTrack) : null,
@@ -6913,9 +6510,15 @@
         caption: editorState.caption,
         words_override: editorState.words_override || [],
       };
+      const isMotionRender = payload.style_overrides.render_engine === 'remotion';
       activelyRendering.add(clipId);
       closeEditor(true);
-      showToast('Klip #' + editorState.clipIdx + ' sedang dirender dengan gaya 2short.ai.', 'normal');
+      showToast(
+        isMotionRender
+          ? ('Klip #' + editorState.clipIdx + ' sedang dirender dengan Claude Motion (Remotion).')
+          : ('Klip #' + editorState.clipIdx + ' sedang dirender dengan gaya Studio.'),
+        'normal'
+      );
       try {
         const res = await fetch('/api/clips/' + clipId + '/render', {
           method: 'POST',
@@ -7182,6 +6785,25 @@
         durBadge.textContent = `${dur}d`;
       }
 
+      const thumbBottom = card.querySelector('.curation-thumb-bottom');
+      const oldMotionBadge = card.querySelector('.curation-motion-badge');
+      const isMotionClip = getClipRenderEngine(c) === 'remotion';
+      if (isMotionClip) {
+        if (!oldMotionBadge && thumbBottom) {
+          const mb = document.createElement('span');
+          mb.className = 'curation-motion-badge';
+          mb.title = 'Engine: Claude Motion (' + getClipMotionTheme(c) + ')';
+          mb.innerHTML = '&#10022; Motion';
+          const statusEl = thumbBottom.querySelector('.curation-status-wrap');
+          if (statusEl) thumbBottom.insertBefore(mb, statusEl);
+          else thumbBottom.appendChild(mb);
+        } else if (oldMotionBadge) {
+          oldMotionBadge.title = 'Engine: Claude Motion (' + getClipMotionTheme(c) + ')';
+        }
+      } else if (oldMotionBadge) {
+        oldMotionBadge.remove();
+      }
+
       // Update badge Belum diunduh
       let dlBadge = card.querySelector('.badge-needs-download');
       if (!dlBadge && needsDl) {
@@ -7351,6 +6973,7 @@
 
             <div class="curation-thumb-bottom">
               <span class="curation-duration-badge mono">${dur}d</span>
+              ${renderClipMotionBadgeHtml(c)}
               <span class="curation-status-wrap">${statusTag}</span>
             </div>
 
@@ -8066,6 +7689,9 @@
         return;
       }
       const overrides = buildStyleOverridesPayload();
+      if (overrides && overrides.motion && overrides.motion.scenes) {
+        delete overrides.motion.scenes;
+      }
       try {
         const res = await fetch('/api/brand-kits', {
           method: 'POST',
@@ -8311,8 +7937,917 @@
       }
     }
 
-    // Inisialisasi awal Brand Kit & Queue status
-    loadBrandKits();
+    // ==== TAHAP 3: CLAUDE MOTION STUDIO UI ====
+    const MOTION_MODES = ['hybrid', 'talking_overlay', 'faceless'];
+    const MOTION_SCENE_TYPES = ['speaker_punch', 'contrast_strike', 'kinetic_slam', 'data_orbit', 'split_flow', 'cursor_ui'];
+    const MOTION_SCENE_LABELS = {
+      speaker_punch: 'Pembicara',
+      contrast_strike: 'Kontras',
+      kinetic_slam: 'Pernyataan',
+      data_orbit: 'Statistik',
+      split_flow: 'Alur Langkah',
+      cursor_ui: 'Checklist UI',
+    };
+    const MOTION_SPEAKER_LAYOUTS = ['fullscreen_punch', 'hidden', 'split_top', 'pip_tr', 'medallion'];
+    const MOTION_TRANSITIONS = ['morph', 'wipe', 'push'];
+
+    function defaultMotionState() {
+      const jm = (JOB_SETTINGS && JOB_SETTINGS.motion && typeof JOB_SETTINGS.motion === 'object') ? JOB_SETTINGS.motion : {};
+      return {
+        mode: MOTION_MODES.includes(jm.mode) ? jm.mode : 'hybrid',
+        theme: (typeof jm.theme === 'string' && jm.theme) ? jm.theme : 'claude_editorial',
+        auto_direct: jm.auto_direct !== undefined ? Boolean(jm.auto_direct) : true,
+        show_captions: jm.show_captions !== undefined ? Boolean(jm.show_captions) : true,
+        show_hook: false,
+        scenes: null,
+        plan_source: null,
+        plan_model: null,
+      };
+    }
+
+    function defaultRenderEngine() {
+      return 'remotion';
+    }
+
+    function getMotionThemePalette(themeId) {
+      const items = Array.isArray(MOTION_PRESETS) ? MOTION_PRESETS : [];
+      const found = items.find(p => p && p.id === themeId) || items[0];
+      if (found && found.palette) return found.palette;
+      return { bg: '#F5F2EB', surface: '#FFFDF9', text: '#1A1915', accent: '#D97757' };
+    }
+
+    function getClipRenderEngine(c) {
+      return 'remotion';
+    }
+
+    function getClipMotionTheme(c) {
+      const ovr = c && c.style_overrides;
+      if (ovr && ovr.motion && ovr.motion.theme) return ovr.motion.theme;
+      if (JOB_SETTINGS && JOB_SETTINGS.motion && JOB_SETTINGS.motion.theme) return JOB_SETTINGS.motion.theme;
+      return 'claude_editorial';
+    }
+
+    function renderClipMotionBadgeHtml(c) {
+      if (getClipRenderEngine(c) !== 'remotion') return '';
+      const theme = getClipMotionTheme(c);
+      return `<span class="curation-motion-badge" title="Engine: Claude Motion (${esc(theme)})">&#10022; Motion</span>`;
+    }
+
+    function cloneMotionScenes(scenes) {
+      if (!Array.isArray(scenes) || !scenes.length) return null;
+      return scenes.map(s => JSON.parse(JSON.stringify(s)));
+    }
+
+    function sanitizeMotionScenesForApi(scenes) {
+      if (!Array.isArray(scenes) || !scenes.length) return undefined;
+      const out = [];
+      for (let i = 0; i < Math.min(24, scenes.length); i++) {
+        const s = scenes[i] || {};
+        const stype = MOTION_SCENE_TYPES.includes(s.type) ? s.type : 'kinetic_slam';
+        const slayout = MOTION_SPEAKER_LAYOUTS.includes(s.speaker_layout)
+          ? s.speaker_layout
+          : (stype === 'speaker_punch' ? 'fullscreen_punch' : 'hidden');
+        const trans = MOTION_TRANSITIONS.includes(s.transition) ? s.transition : 'morph';
+        const start = Math.max(0, Math.min(600, Number(parseFloat(s.start_s) || 0)));
+        const end = Math.max(start + 0.1, Math.min(600, Number(parseFloat(s.end_s) || (start + 2.0))));
+        const item = Object.assign({}, s, {
+          id: String(s.id || ('s' + (i + 1))),
+          type: stype,
+          start_s: Number(start.toFixed(3)),
+          end_s: Number(end.toFixed(3)),
+          speaker_layout: slayout,
+          transition: trans,
+        });
+        out.push(item);
+      }
+      return out.length ? out : undefined;
+    }
+
+    function buildMotionStyleFields(opts) {
+      const includeScenes = !opts || opts.includeScenes !== false;
+      const m = editorState.motion || defaultMotionState();
+      const motionObj = {
+        mode: MOTION_MODES.includes(m.mode) ? m.mode : 'hybrid',
+        theme: m.theme || 'claude_editorial',
+        auto_direct: m.auto_direct !== undefined ? Boolean(m.auto_direct) : true,
+        show_captions: m.show_captions !== undefined ? Boolean(m.show_captions) : true,
+        show_hook: false,
+      };
+      if (includeScenes) {
+        const sanitized = sanitizeMotionScenesForApi(m.scenes);
+        if (sanitized && sanitized.length) {
+          motionObj.scenes = sanitized;
+        }
+      }
+      return {
+        render_engine: 'remotion',
+        motion: motionObj,
+      };
+    }
+
+    function setRenderEngine(engine) {
+      editorState.renderEngine = 'remotion';
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      syncMotionUIFromState();
+      syncEditorDisabledStates();
+      renderMotionThemeGrid();
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
+      updateTimelineDisplay();
+      updateLivePreview();
+      markEditorDirty();
+    }
+
+    function setMotionMode(mode) {
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      editorState.motion.mode = MOTION_MODES.includes(mode) ? mode : 'hybrid';
+      if (editorState.motion.mode === 'faceless' && Array.isArray(editorState.motion.scenes)) {
+        editorState.motion.scenes.forEach(s => {
+          s.speaker_layout = 'hidden';
+          if (s.type === 'speaker_punch') s.type = 'kinetic_slam';
+        });
+      }
+      syncMotionUIFromState();
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
+      renderMotionStageOverlay();
+      markEditorDirty();
+    }
+
+    function setMotionTheme(themeId) {
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      editorState.motion.theme = themeId || 'claude_editorial';
+      renderMotionThemeGrid();
+      renderMotionStageOverlay();
+      markEditorDirty();
+    }
+
+    function setMotionAutoDirect(val) {
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      editorState.motion.auto_direct = Boolean(val);
+      syncMotionUIFromState();
+      markEditorDirty();
+    }
+
+    function setMotionShowCaptions(val) {
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      editorState.motion.show_captions = Boolean(val);
+      renderMotionStageOverlay();
+      markEditorDirty();
+    }
+
+    function syncMotionUIFromState() {
+      editorState.renderEngine = 'remotion';
+      const m = editorState.motion || defaultMotionState();
+
+      MOTION_MODES.forEach(md => {
+        const b = document.getElementById('motion-mode-' + md);
+        if (b) {
+          const on = (m.mode || 'hybrid') === md;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+        }
+      });
+
+      const chkAuto = document.getElementById('ed-motion-autodirect');
+      if (chkAuto) chkAuto.checked = m.auto_direct !== undefined ? Boolean(m.auto_direct) : true;
+      const chkCap = document.getElementById('ed-motion-show-captions');
+      if (chkCap) chkCap.checked = m.show_captions !== undefined ? Boolean(m.show_captions) : true;
+
+      const headerEngine = document.getElementById('ed-header-badge-engine');
+      if (headerEngine) {
+        headerEngine.textContent = '✦ Claude Motion';
+        headerEngine.classList.add('is-motion');
+      }
+
+      const tabDot = document.getElementById('ed-tab-motion-dot');
+      if (tabDot) tabDot.hidden = false;
+
+      const submitBtn = document.getElementById('btn-submit-render');
+      if (submitBtn) {
+        submitBtn.textContent = '✦ Render Claude Motion';
+      }
+
+      const sourcePill = document.getElementById('ed-motion-source-pill');
+      if (sourcePill) {
+        const scenes = m.scenes;
+        if (Array.isArray(scenes) && scenes.length > 0) {
+          if (m.plan_source === 'llm') {
+            sourcePill.textContent = `${scenes.length} scene · AI Director${m.plan_model ? ' (' + m.plan_model + ')' : ''}`;
+          } else if (m.plan_source === 'manual') {
+            sourcePill.textContent = `${scenes.length} scene · Diedit manual`;
+          } else {
+            sourcePill.textContent = `${scenes.length} scene · Pola Cepat`;
+          }
+        } else {
+          sourcePill.textContent = m.auto_direct ? 'Auto saat render (AI Director)' : 'Storyboard kosong';
+        }
+      }
+
+      setEditorGroupDisabled('ed-motion-controls', false);
+      setEditorGroupDisabled('ed-motion-subcontrols', false);
+    }
+
+    function renderMotionThemeGrid() {
+      const grid = document.getElementById('ed-motion-theme-grid');
+      if (!grid) return;
+      const activeTheme = (editorState.motion && editorState.motion.theme) || 'claude_editorial';
+      const items = Array.isArray(MOTION_PRESETS) ? MOTION_PRESETS : [];
+      if (!items.length) {
+        grid.innerHTML = '<div class="motion-scene-empty">Tema tidak tersedia.</div>';
+        return;
+      }
+      grid.innerHTML = items.map(p => {
+        const id = p.id;
+        const pal = p.palette || {};
+        const bg = pal.bg || '#F5F2EB';
+        const txt = pal.text || '#1A1915';
+        const acc = pal.accent || '#D97757';
+        const active = id === activeTheme;
+        return `
+          <button type="button" class="motion-theme-card ${active ? 'active' : ''}"
+                  id="ed-motion-theme-${esc(id)}"
+                  role="radio" aria-checked="${active ? 'true' : 'false'}"
+                  onclick="setMotionTheme('${escJs(id)}')"
+                  title="${esc(p.description || p.name || id)}">
+            <div class="motion-theme-swatch" style="background:${esc(bg)};color:${esc(txt)};">
+              <span class="motion-theme-rail" style="background:${esc(acc)};"></span>
+              <span class="motion-theme-aa">Aa</span>
+              <span class="motion-theme-line" style="background:${esc(acc)};"></span>
+            </div>
+            <div class="motion-theme-meta">
+              <span class="motion-theme-name">${esc(p.name || id)}</span>
+              <span class="motion-theme-desc">${esc(p.description || '')}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function seekToMotionScene(idx, ev) {
+      if (ev) ev.stopPropagation();
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const v = document.getElementById('ed-video');
+      if (v) {
+        const t = Math.max(0, (parseFloat(scenes[idx].start_s) || 0) + 0.05);
+        v.currentTime = t;
+        updateTimelineDisplay();
+        renderMotionStageOverlay();
+      }
+    }
+
+    function createBlankScenePayload(stype, startS, endS, idx, mode) {
+      const isFaceless = mode === 'faceless';
+      const base = {
+        id: 's' + (idx + 1),
+        type: stype,
+        start_s: Number(startS.toFixed(2)),
+        end_s: Number(endS.toFixed(2)),
+        speaker_layout: (stype === 'speaker_punch' && !isFaceless) ? 'fullscreen_punch' : 'hidden',
+        transition: 'morph',
+      };
+      if (stype === 'speaker_punch') {
+        base.punch_word = '';
+      } else if (stype === 'contrast_strike') {
+        base.strike_text = 'Kebiasaan lama';
+        base.reveal_text = 'Pendekatan baru yang tenang';
+        base.highlight_word = 'tenang';
+        base.subline = '';
+      } else if (stype === 'data_orbit') {
+        base.metric_value = 90;
+        base.metric_prefix = '';
+        base.metric_suffix = '%';
+        base.metric_display = '90%';
+        base.title = 'Dampak paling terasa';
+        base.subline = '';
+      } else if (stype === 'split_flow') {
+        base.title = 'Alur utama';
+        base.nodes = [
+          { badge: '01', label: 'Mulai dari satu kebiasaan kecil' },
+          { badge: '02', label: 'Jaga konsistensi harian' },
+          { badge: '03', label: 'Hasil terakumulasi', accent: true },
+        ];
+      } else if (stype === 'cursor_ui') {
+        base.title = 'Checklist utama';
+        base.steps = ['Fokus satu pesan', 'Ritme tenang'];
+      } else {
+        base.lines = ['Inti pesan singkat', 'yang mudah diingat'];
+        base.highlight_word = 'diingat';
+        base.subline = '';
+      }
+      return base;
+    }
+
+    function renderMotionSceneFieldsHtml(s, idx) {
+      const st = s.type || 'kinetic_slam';
+      if (st === 'speaker_punch') {
+        return `
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Kata penekanan (opsional)</label>
+            <input type="text" class="form-input" value="${esc(s.punch_word || '')}" placeholder="Contoh: janji"
+                   oninput="onMotionSceneFieldChange(${idx}, 'punch_word', this.value)" />
+          </div>
+        `;
+      }
+      if (st === 'contrast_strike') {
+        return `
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Teks dicoret (mitos / masalah)</label>
+            <input type="text" class="form-input" value="${esc(s.strike_text || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'strike_text', this.value)" />
+          </div>
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Teks pengganti (insight)</label>
+            <input type="text" class="form-input" value="${esc(s.reveal_text || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'reveal_text', this.value)" />
+          </div>
+          <div class="control-grid two" onclick="event.stopPropagation()">
+            <div>
+              <label class="field-label">Kata aksen</label>
+              <input type="text" class="form-input" value="${esc(s.highlight_word || '')}"
+                     oninput="onMotionSceneFieldChange(${idx}, 'highlight_word', this.value)" />
+            </div>
+            <div>
+              <label class="field-label">Sub-teks</label>
+              <input type="text" class="form-input" value="${esc(s.subline || '')}"
+                     oninput="onMotionSceneFieldChange(${idx}, 'subline', this.value)" />
+            </div>
+          </div>
+        `;
+      }
+      if (st === 'data_orbit') {
+        return `
+          <div class="control-grid two" onclick="event.stopPropagation()">
+            <div>
+              <label class="field-label">Angka / metrik</label>
+              <input type="text" class="form-input mono" value="${esc(s.metric_display || s.metric_value || '90%')}" placeholder="90%"
+                     oninput="onMotionSceneMetricChange(${idx}, this.value)" />
+            </div>
+            <div>
+              <label class="field-label">Judul metrik</label>
+              <input type="text" class="form-input" value="${esc(s.title || '')}"
+                     oninput="onMotionSceneFieldChange(${idx}, 'title', this.value)" />
+            </div>
+          </div>
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Sub-teks (opsional)</label>
+            <input type="text" class="form-input" value="${esc(s.subline || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'subline', this.value)" />
+          </div>
+        `;
+      }
+      if (st === 'split_flow') {
+        const nodesText = Array.isArray(s.nodes) ? s.nodes.map(n => n && n.label ? n.label : '').filter(Boolean).join('\n') : '';
+        return `
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Judul alur</label>
+            <input type="text" class="form-input" value="${esc(s.title || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'title', this.value)" />
+          </div>
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Daftar langkah (1 baris per poin)</label>
+            <textarea class="form-input motion-textarea" rows="3"
+                      oninput="onMotionSceneNodesChange(${idx}, this.value)">${esc(nodesText)}</textarea>
+          </div>
+        `;
+      }
+      if (st === 'cursor_ui') {
+        const stepsText = Array.isArray(s.steps) ? s.steps.join('\n') : '';
+        return `
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Judul daftar</label>
+            <input type="text" class="form-input" value="${esc(s.title || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'title', this.value)" />
+          </div>
+          <div class="motion-field-row" onclick="event.stopPropagation()">
+            <label class="field-label">Poin (1 baris per poin)</label>
+            <textarea class="form-input motion-textarea" rows="2"
+                      oninput="onMotionSceneStepsChange(${idx}, this.value)">${esc(stepsText)}</textarea>
+          </div>
+        `;
+      }
+      const linesText = Array.isArray(s.lines) ? s.lines.join('\n') : '';
+      return `
+        <div class="motion-field-row" onclick="event.stopPropagation()">
+          <label class="field-label">Baris teks utama (1 baris per frase)</label>
+          <textarea class="form-input motion-textarea" rows="2"
+                    oninput="onMotionSceneLinesChange(${idx}, this.value)">${esc(linesText)}</textarea>
+        </div>
+        <div class="control-grid two" onclick="event.stopPropagation()">
+          <div>
+            <label class="field-label">Kata aksen</label>
+            <input type="text" class="form-input" value="${esc(s.highlight_word || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'highlight_word', this.value)" />
+          </div>
+          <div>
+            <label class="field-label">Catatan bawah</label>
+            <input type="text" class="form-input" value="${esc(s.subline || '')}"
+                   oninput="onMotionSceneFieldChange(${idx}, 'subline', this.value)" />
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMotionScenesList() {
+      const container = document.getElementById('ed-motion-scenes-list');
+      if (!container) return;
+      const m = editorState.motion || defaultMotionState();
+      const scenes = m.scenes;
+      if (!Array.isArray(scenes) || !scenes.length) {
+        container.innerHTML = `
+          <div class="motion-scene-empty">
+            Belum ada storyboard tersimpan untuk klip ini. Klik <b>&#10022; Susun Scene AI</b> atau <b>Pola Cepat</b> untuk menyusun &amp; pratinjau sekarang, atau langsung render (AI Director berjalan otomatis bila aktif).
+          </div>
+        `;
+        syncMotionUIFromState();
+        return;
+      }
+
+      const v = document.getElementById('ed-video');
+      const curT = v ? (v.currentTime || 0) : 0;
+      container.innerHTML = scenes.map((s, idx) => {
+        const isCur = curT >= (s.start_s || 0) && curT < (s.end_s || 0);
+        const typeOpts = MOTION_SCENE_TYPES.map(t =>
+          `<option value="${t}" ${s.type === t ? 'selected' : ''}>${esc(MOTION_SCENE_LABELS[t] || t)}</option>`
+        ).join('');
+        const transOpts = MOTION_TRANSITIONS.map(tr =>
+          `<option value="${tr}" ${(s.transition || 'morph') === tr ? 'selected' : ''}>${esc(tr)}</option>`
+        ).join('');
+        const layoutOpts = MOTION_SPEAKER_LAYOUTS.map(ly =>
+          `<option value="${ly}" ${(s.speaker_layout || 'hidden') === ly ? 'selected' : ''}>${esc(ly)}</option>`
+        ).join('');
+
+        return `
+          <div class="motion-scene-card ${isCur ? 'is-active' : ''}" id="motion-scene-card-${idx}" onclick="seekToMotionScene(${idx}, event)">
+            <div class="motion-scene-head">
+              <span class="motion-scene-idx mono">S${idx + 1}</span>
+              <select class="form-select motion-scene-type-sel" onclick="event.stopPropagation()" onchange="onMotionSceneTypeChange(${idx}, this.value)" aria-label="Tipe adegan S${idx + 1}">
+                ${typeOpts}
+              </select>
+              <div class="motion-scene-times" onclick="event.stopPropagation()">
+                <input type="number" class="form-input mono motion-time-inp" step="0.1" min="0" max="600"
+                       value="${Number(s.start_s || 0).toFixed(1)}"
+                       onchange="onMotionSceneTimeChange(${idx}, 'start_s', this.value)" aria-label="Mulai S${idx + 1}" />
+                <span class="motion-time-sep">&ndash;</span>
+                <input type="number" class="form-input mono motion-time-inp" step="0.1" min="0" max="600"
+                       value="${Number(s.end_s || 0).toFixed(1)}"
+                       onchange="onMotionSceneTimeChange(${idx}, 'end_s', this.value)" aria-label="Selesai S${idx + 1}" />
+              </div>
+              <div class="motion-scene-actions" onclick="event.stopPropagation()">
+                <button type="button" class="btn btn-xs btn-ghost" onclick="moveMotionScene(${idx}, -1)" title="Geser ke atas" ${idx === 0 ? 'disabled' : ''}>&uarr;</button>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="moveMotionScene(${idx}, 1)" title="Geser ke bawah" ${idx === scenes.length - 1 ? 'disabled' : ''}>&darr;</button>
+                <button type="button" class="btn btn-xs btn-ghost motion-del-btn" onclick="removeMotionScene(${idx})" title="Hapus scene">&times;</button>
+              </div>
+            </div>
+            <div class="motion-scene-body">
+              ${renderMotionSceneFieldsHtml(s, idx)}
+              <div class="control-grid two motion-scene-adv" onclick="event.stopPropagation()">
+                <div>
+                  <label class="field-label">Transisi</label>
+                  <select class="form-select" onchange="onMotionSceneFieldChange(${idx}, 'transition', this.value)">${transOpts}</select>
+                </div>
+                <div>
+                  <label class="field-label">Speaker layer</label>
+                  <select class="form-select" onchange="onMotionSceneFieldChange(${idx}, 'speaker_layout', this.value)">${layoutOpts}</select>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      syncMotionUIFromState();
+      syncEditorDisabledStates();
+    }
+
+    function markMotionScenesEdited() {
+      if (editorState.motion) editorState.motion.plan_source = 'manual';
+      syncMotionUIFromState();
+      renderMotionTimelineTrack();
+      renderMotionStageOverlay();
+      markEditorDirty();
+    }
+
+    function onMotionSceneFieldChange(idx, field, value) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      scenes[idx][field] = value;
+      markMotionScenesEdited();
+    }
+
+    function onMotionSceneLinesChange(idx, raw) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const lines = String(raw || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      scenes[idx].lines = lines.length ? lines : ['Inti pesan'];
+      markMotionScenesEdited();
+    }
+
+    function onMotionSceneNodesChange(idx, raw) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const rows = String(raw || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      scenes[idx].nodes = rows.map((label, nIdx) => ({
+        badge: String(nIdx + 1).padStart(2, '0'),
+        label,
+        accent: nIdx === rows.length - 1,
+      }));
+      markMotionScenesEdited();
+    }
+
+    function onMotionSceneStepsChange(idx, raw) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const rows = String(raw || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      scenes[idx].steps = rows.length ? rows : ['Poin utama'];
+      markMotionScenesEdited();
+    }
+
+    function onMotionSceneMetricChange(idx, raw) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const disp = String(raw || '').trim() || '0';
+      scenes[idx].metric_display = disp;
+      const m = disp.match(/^([^\d.-]*)(\d+(?:[.,]\d+)?)(.*)$/);
+      if (m) {
+        scenes[idx].metric_prefix = (m[1] || '').trim();
+        scenes[idx].metric_value = parseFloat(m[2].replace(',', '.')) || 0;
+        scenes[idx].metric_suffix = (m[3] || '').trim();
+      }
+      markMotionScenesEdited();
+    }
+
+    function onMotionSceneTimeChange(idx, key, val) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const num = parseFloat(val);
+      if (isNaN(num)) return;
+      const s = scenes[idx];
+      if (key === 'start_s') {
+        s.start_s = Math.max(0, Math.min(600, Number(num.toFixed(2))));
+        if (s.start_s >= s.end_s - 0.3) s.end_s = Math.min(600, Number((s.start_s + 0.5).toFixed(2)));
+      } else {
+        s.end_s = Math.max(0.4, Math.min(600, Number(num.toFixed(2))));
+        if (s.end_s <= s.start_s + 0.3) s.start_s = Math.max(0, Number((s.end_s - 0.5).toFixed(2)));
+      }
+      markMotionScenesEdited();
+    }
+
+    function onMotionSceneTypeChange(idx, newType) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes[idx]) return;
+      const cur = scenes[idx];
+      const replacement = createBlankScenePayload(
+        MOTION_SCENE_TYPES.includes(newType) ? newType : 'kinetic_slam',
+        cur.start_s || 0,
+        cur.end_s || 3.0,
+        idx,
+        (editorState.motion && editorState.motion.mode) || 'hybrid',
+      );
+      replacement.id = cur.id || ('s' + (idx + 1));
+      replacement.transition = cur.transition || 'morph';
+      scenes[idx] = replacement;
+      renderMotionScenesList();
+      markMotionScenesEdited();
+    }
+
+    function moveMotionScene(idx, dir) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes)) return;
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= scenes.length) return;
+      const a = scenes[idx];
+      const b = scenes[targetIdx];
+      const aSpan = [a.start_s, a.end_s];
+      a.start_s = b.start_s;
+      a.end_s = b.end_s;
+      b.start_s = aSpan[0];
+      b.end_s = aSpan[1];
+      scenes[idx] = b;
+      scenes[targetIdx] = a;
+      renderMotionScenesList();
+      markMotionScenesEdited();
+    }
+
+    function removeMotionScene(idx) {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes)) return;
+      scenes.splice(idx, 1);
+      if (!scenes.length) {
+        editorState.motion.scenes = null;
+        editorState.motion.plan_source = null;
+      }
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
+      renderMotionStageOverlay();
+      markEditorDirty();
+    }
+
+    function addMotionScene() {
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      if (!Array.isArray(editorState.motion.scenes)) editorState.motion.scenes = [];
+      const scenes = editorState.motion.scenes;
+      const totalDur = Math.max(1.0, getClipTotalDuration() || editorState.duration || 10.0);
+      const lastEnd = scenes.length ? (parseFloat(scenes[scenes.length - 1].end_s) || 0) : 0;
+      let startS = Math.min(lastEnd, Math.max(0, totalDur - 1.5));
+      let endS = Math.min(totalDur, startS + 3.0);
+      if (endS - startS < 0.8) {
+        startS = Math.max(0, totalDur - 2.0);
+        endS = totalDur;
+      }
+      const mode = editorState.motion.mode || 'hybrid';
+      const defaultType = mode === 'faceless' ? 'kinetic_slam' : (scenes.length % 2 === 0 ? 'speaker_punch' : 'contrast_strike');
+      scenes.push(createBlankScenePayload(defaultType, startS, endS, scenes.length, mode));
+      renderMotionScenesList();
+      markMotionScenesEdited();
+    }
+
+    function clearMotionScenes() {
+      if (!editorState.motion) editorState.motion = defaultMotionState();
+      editorState.motion.scenes = null;
+      editorState.motion.plan_source = null;
+      editorState.motion.plan_model = null;
+      syncMotionUIFromState();
+      renderMotionScenesList();
+      renderMotionTimelineTrack();
+      renderMotionStageOverlay();
+      markEditorDirty();
+    }
+
+    function normalizeMotionScenesUi() {
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (!Array.isArray(scenes) || !scenes.length) return;
+      const totalDur = Math.max(1.0, getClipTotalDuration() || editorState.duration || 10.0);
+      scenes.sort((a, b) => (parseFloat(a.start_s) || 0) - (parseFloat(b.start_s) || 0));
+      let cursor = 0.0;
+      for (let i = 0; i < scenes.length; i++) {
+        const prevDur = Math.max(0.7, (parseFloat(scenes[i].end_s) || 0) - (parseFloat(scenes[i].start_s) || 0));
+        scenes[i].id = 's' + (i + 1);
+        scenes[i].start_s = Number(cursor.toFixed(3));
+        if (i === scenes.length - 1) {
+          scenes[i].end_s = Number(Math.max(cursor + 0.5, totalDur).toFixed(3));
+        } else {
+          const remaining = totalDur - cursor - (scenes.length - 1 - i) * 0.7;
+          const nextEnd = Math.min(Math.max(cursor + 0.7, cursor + prevDur), Math.max(cursor + 0.7, cursor + remaining));
+          scenes[i].end_s = Number(nextEnd.toFixed(3));
+          cursor = scenes[i].end_s;
+        }
+      }
+      renderMotionScenesList();
+      markMotionScenesEdited();
+      showToast('Timeline storyboard dirapatkan dari 0.0s hingga akhir klip.', 'success');
+    }
+
+    async function generateMotionPlan(useLlm) {
+      const clipId = editorState.clipId;
+      if (!clipId) return;
+      if (clipsData[clipId] && clipsData[clipId].needs_download) {
+        const ok = await ensureClipSource(clipId, document.getElementById('btn-motion-generate-ai'));
+        if (!ok) return;
+      }
+      const btnAi = document.getElementById('btn-motion-generate-ai');
+      const btnFast = document.getElementById('btn-motion-generate-fast');
+      const activeBtn = useLlm ? btnAi : btnFast;
+      const origHtml = activeBtn ? activeBtn.innerHTML : null;
+      if (btnAi) btnAi.disabled = true;
+      if (btnFast) btnFast.disabled = true;
+      if (activeBtn) activeBtn.innerHTML = '<span class="spinner-inline" aria-hidden="true"></span> Menyusun...';
+
+      try {
+        const m = editorState.motion || defaultMotionState();
+        const res = await fetch('/api/clips/' + encodeURIComponent(clipId) + '/motion-plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: m.mode || 'hybrid',
+            theme: m.theme || 'claude_editorial',
+            use_llm: Boolean(useLlm),
+            save: false,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast('Gagal menyusun storyboard: ' + (data.detail || data.error || res.status), 'danger');
+          return;
+        }
+        editorState.renderEngine = 'remotion';
+        if (!editorState.motion) editorState.motion = defaultMotionState();
+        editorState.motion.scenes = cloneMotionScenes(data.scenes) || [];
+        editorState.motion.plan_source = data.source || (useLlm ? 'llm' : 'fallback');
+        editorState.motion.plan_model = data.model || null;
+        syncMotionUIFromState();
+        renderMotionScenesList();
+        renderMotionTimelineTrack();
+        renderMotionStageOverlay();
+        updateLivePreview();
+        markEditorDirty();
+
+        if (data.source === 'llm') {
+          showToast(`AI Motion Director (${data.model || 'LLM'}) menyusun ${editorState.motion.scenes.length} scene!`, 'success');
+        } else if (data.warning) {
+          showToast(`LLM sedang offline/fallback — disusun ${editorState.motion.scenes.length} scene editorial cepat.`, 'normal');
+        } else {
+          showToast(`Pola Cepat menyusun ${editorState.motion.scenes.length} scene editorial.`, 'success');
+        }
+      } catch (err) {
+        showToast('Error menyusun storyboard: ' + err.message, 'danger');
+      } finally {
+        if (activeBtn && origHtml !== null) activeBtn.innerHTML = origHtml;
+        syncMotionUIFromState();
+        syncEditorDisabledStates();
+      }
+    }
+
+    function activeMotionSceneAt(t) {
+      const m = editorState.motion || defaultMotionState();
+      const scenes = Array.isArray(m.scenes) ? m.scenes : [];
+      if (scenes.length) {
+        const foundIdx = scenes.findIndex(s => t >= (s.start_s || 0) && t < (s.end_s || 0));
+        const idx = foundIdx !== -1 ? foundIdx : (t >= (scenes[scenes.length - 1].end_s || 0) ? scenes.length - 1 : 0);
+        return { scene: scenes[idx], idx };
+      }
+      if (m.mode === 'faceless') {
+        return {
+          scene: {
+            id: 'preview',
+            type: 'kinetic_slam',
+            start_s: 0,
+            end_s: 10,
+            speaker_layout: 'hidden',
+            lines: [editorState.hook || 'Claude Motion Editorial'],
+            subline: 'AI Motion Director akan menyusun adegan otomatis',
+          },
+          idx: -1,
+        };
+      }
+      return {
+        scene: {
+          id: 'preview',
+          type: 'speaker_punch',
+          start_s: 0,
+          end_s: 10,
+          speaker_layout: 'fullscreen_punch',
+          punch_word: '',
+        },
+        idx: -1,
+      };
+    }
+
+    function syncActiveMotionTimelineAndCards(t) {
+      if (editorState.renderEngine !== 'remotion') return;
+      const { idx } = activeMotionSceneAt(t);
+      document.querySelectorAll('#capcut-motion-scenes-track .motion-tl-block').forEach(el => {
+        el.classList.toggle('is-active', Number(el.dataset.idx) === idx);
+      });
+      document.querySelectorAll('#ed-motion-scenes-list .motion-scene-card').forEach(el => {
+        el.classList.toggle('is-active', el.id === ('motion-scene-card-' + idx));
+      });
+    }
+
+    function renderMotionTimelineTrack() {
+      const track = document.getElementById('capcut-motion-scenes-track');
+      if (!track) return;
+      const scenes = editorState.motion && editorState.motion.scenes;
+      if (editorState.renderEngine !== 'remotion' || !Array.isArray(scenes) || !scenes.length) {
+        track.style.display = 'none';
+        track.innerHTML = '';
+        return;
+      }
+      const v = document.getElementById('ed-video');
+      const totalDur = Math.max(0.5, (v && v.duration) || getClipTotalDuration() || editorState.duration || 10);
+      const curT = v ? (v.currentTime || 0) : 0;
+      track.style.display = 'block';
+      track.innerHTML = scenes.map((s, idx) => {
+        const s0 = Math.max(0, parseFloat(s.start_s) || 0);
+        const s1 = Math.min(totalDur, Math.max(s0 + 0.1, parseFloat(s.end_s) || (s0 + 1)));
+        const leftPct = (s0 / totalDur) * 100;
+        const widthPct = Math.max(2, ((s1 - s0) / totalDur) * 100);
+        const isCutaway = s.type !== 'speaker_punch';
+        const isAct = curT >= s0 && curT < s1;
+        return `
+          <button type="button" class="motion-tl-block ${isCutaway ? 'is-cutaway' : 'is-speaker'} ${isAct ? 'is-active' : ''}"
+                  data-idx="${idx}"
+                  style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%;"
+                  onclick="seekToMotionScene(${idx}, event)"
+                  title="S${idx + 1} · ${esc(MOTION_SCENE_LABELS[s.type] || s.type)} (${s0.toFixed(1)}s–${s1.toFixed(1)}s)">
+            <span class="motion-tl-label">S${idx + 1} · ${esc(MOTION_SCENE_LABELS[s.type] || s.type)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderMotionStageOverlay() {
+      const stage = document.getElementById('live-motion-stage');
+      if (!stage) return;
+      if (editorState.renderEngine !== 'remotion') {
+        stage.style.display = 'none';
+        stage.innerHTML = '';
+        return;
+      }
+      stage.style.display = 'flex';
+      const v = document.getElementById('ed-video');
+      const t = v ? (v.currentTime || 0) : 0;
+      const dur = Math.max(0.5, (v && v.duration) || getClipTotalDuration() || editorState.duration || 10);
+      const m = editorState.motion || defaultMotionState();
+      const pal = getMotionThemePalette(m.theme || 'claude_editorial');
+      const { scene, idx } = activeMotionSceneAt(t);
+      const isCutaway = (m.mode === 'faceless') || (scene.type !== 'speaker_punch');
+      const pct = Math.min(100, Math.max(0, (t / dur) * 100));
+
+      const badgeLabel = idx >= 0
+        ? `S${idx + 1} · ${MOTION_SCENE_LABELS[scene.type] || scene.type} · ${(Number(scene.start_s) || 0).toFixed(1)}s–${(Number(scene.end_s) || 0).toFixed(1)}s`
+        : `✦ ${m.mode === 'faceless' ? 'Faceless' : 'Claude Motion'} · Preview`;
+
+      let bodyHtml = '';
+      if (isCutaway) {
+        let inner = '';
+        const st = scene.type || 'kinetic_slam';
+        if (st === 'contrast_strike') {
+          const rev = esc(scene.reveal_text || '');
+          const hw = String(scene.highlight_word || '').trim();
+          const revHtml = (hw && rev.toLowerCase().includes(hw.toLowerCase()))
+            ? rev.replace(new RegExp('(' + escapeRegExp(esc(hw)) + ')', 'i'), `<span class="ms-hl" style="color:${esc(pal.accent)};border-bottom:6px solid ${esc(pal.accent)};">$1</span>`)
+            : rev;
+          inner = `
+            <div class="ms-strike">${esc(scene.strike_text || 'Kebiasaan lama')}<span class="ms-strike-bar" style="background:${esc(pal.accent)};"></span></div>
+            <div class="ms-reveal">${revHtml}</div>
+            ${scene.subline ? `<div class="ms-subline">${esc(scene.subline)}</div>` : ''}
+          `;
+        } else if (st === 'data_orbit') {
+          const disp = esc(scene.metric_display || `${scene.metric_prefix || ''}${scene.metric_value || 0}${scene.metric_suffix || ''}`);
+          inner = `
+            <div class="ms-metric" style="color:${esc(pal.accent)};">${disp}</div>
+            <div class="ms-title">${esc(scene.title || '')}</div>
+            ${scene.subline ? `<div class="ms-subline">${esc(scene.subline)}</div>` : ''}
+          `;
+        } else if (st === 'split_flow') {
+          const nodes = Array.isArray(scene.nodes) ? scene.nodes.slice(0, 4) : [];
+          inner = `
+            <div class="ms-title">${esc(scene.title || 'Langkah utama')}</div>
+            <div class="ms-list">
+              ${nodes.map((n, ni) => `
+                <div class="ms-list-item ${n && n.accent ? 'is-accent' : ''}" style="${n && n.accent ? 'border-color:' + esc(pal.accent) + ';' : ''}">
+                  <span class="ms-badge mono" style="color:${esc(pal.accent)};">${esc((n && n.badge) || String(ni + 1).padStart(2, '0'))}</span>
+                  <span>${esc((n && n.label) || '')}</span>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (st === 'cursor_ui') {
+          const steps = Array.isArray(scene.steps) ? scene.steps.slice(0, 4) : [];
+          inner = `
+            <div class="ms-title">${esc(scene.title || 'Checklist')}</div>
+            <div class="ms-list">
+              ${steps.map(step => `<div class="ms-list-item"><span style="color:${esc(pal.accent)};">&#10003;</span><span>${esc(step)}</span></div>`).join('')}
+            </div>
+          `;
+        } else {
+          const lines = Array.isArray(scene.lines) ? scene.lines : [editorState.hook || 'Claude Motion'];
+          inner = `
+            <div class="ms-slam">
+              ${lines.map(ln => `<div class="ms-slam-line">${esc(ln)}</div>`).join('')}
+            </div>
+            ${scene.subline ? `<div class="ms-subline">${esc(scene.subline)}</div>` : ''}
+          `;
+        }
+        bodyHtml = `
+          <div class="motion-stage-cutaway" style="background:${esc(pal.bg)};color:${esc(pal.text)};">
+            <div class="motion-stage-glow" style="background:radial-gradient(circle at 50% 35%, ${esc(pal.accent)}1f, transparent 62%);"></div>
+            <div class="motion-stage-cutaway-inner">${inner}</div>
+          </div>
+        `;
+      } else if (m.show_captions !== false) {
+        const groups = typeof groupPhrases === 'function' ? groupPhrases() : [];
+        let phraseHtml = '';
+        if (groups.length) {
+          const gIdx = groups.findIndex(g => t >= g[0].start && t <= g[g.length - 1].end);
+          const active = (gIdx !== -1) ? groups[gIdx] : groups.find(g => g[0].start <= t) || groups[0];
+          if (active && active.length) {
+            let activeWordIdx = -1;
+            active.forEach((w, wi) => {
+              if (t >= w.start && t <= w.end) activeWordIdx = wi;
+            });
+            phraseHtml = active.map((w, wi) => {
+              const isAct = wi === activeWordIdx;
+              return `<span class="ms-cap-word ${isAct ? 'is-active' : ''}" style="${isAct ? 'color:' + esc(pal.accent) + ';' : ''}">${esc(w.text)}</span>`;
+            }).join(' ');
+          }
+        } else if (scene.punch_word) {
+          phraseHtml = `<span class="ms-cap-word is-active" style="color:${esc(pal.accent)};">${esc(scene.punch_word)}</span>`;
+        }
+        bodyHtml = phraseHtml ? `<div class="motion-stage-speaker-caption">${phraseHtml}</div>` : '';
+      }
+
+      stage.innerHTML = `
+        <div class="motion-stage-progress"><div class="motion-stage-progress-fill" style="width:${pct.toFixed(2)}%;background:${esc(pal.accent)};"></div></div>
+        <div class="motion-stage-badge mono">${esc(badgeLabel)}</div>
+        ${bodyHtml}
+      `;
+    }
+
+    // Inisialisasi awal Claude Motion theme grid & Queue status
+    renderMotionThemeGrid();
+    syncMotionUIFromState();
     fetchQueueStatus();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) stopQueuePolling();

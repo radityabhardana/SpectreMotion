@@ -659,6 +659,17 @@ def purge_dead_sessions(user_id: Optional[int] = None) -> int:
     return count
 
 
+_YOUTUBE_ID_RE = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/)([A-Za-z0-9_-]{11})")
+
+
+def youtube_thumbnail_from_url(url: Optional[str]) -> Optional[str]:
+    """Return high-quality YouTube thumbnail URL when `url` contains a video ID."""
+    if not url:
+        return None
+    m = _YOUTUBE_ID_RE.search(str(url))
+    return f"https://i.ytimg.com/vi/{m.group(1)}/hqdefault.jpg" if m else None
+
+
 def list_sessions_with_stats(limit: int = 100, user_id: Optional[int] = None) -> list[dict]:
     """List original video sessions with total clips and rendered clips counts.
 
@@ -698,6 +709,11 @@ def list_sessions_with_stats(limit: int = 100, user_id: Optional[int] = None) ->
                 "channel_name": (_parse_json(r["settings_json"], {}) or {}).get("channel_name", ""),
                 "source_url": r["source_url"],
                 "source_path": r["source_path"],
+                "poster_url": (
+                    f"/api/jobs/{r['id']}/poster"
+                    if (r["source_path"] and Path(r["source_path"]).is_file())
+                    else youtube_thumbnail_from_url(r["source_url"])
+                ),
                 "total_clips": int(r["total_clips"] or 0),
                 "rendered_clips": int(r["rendered_clips"] or 0),
             }

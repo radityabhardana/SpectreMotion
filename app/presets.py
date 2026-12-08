@@ -310,3 +310,59 @@ def save_active_template(data: dict) -> None:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
+
+
+# ---- Claude Motion (Remotion) theme presets -------------------------------
+
+MOTION_PRESETS: dict[str, dict] = {
+    "claude_editorial": {
+        "id": "claude_editorial",
+        "name": "Claude Editorial",
+        "description": "Dokumenter obsidian bersih dengan tipografi serif editorial hangat dan aksen champagne.",
+        "default_mode": "hybrid",
+        "palette": {"bg": "#09090B", "surface": "#121216", "text": "#F5F5F4", "accent": "#F0CF8E"},
+        "is_dark": True,
+    },
+    "darkroom_tech": {
+        "id": "darkroom_tech",
+        "name": "Darkroom Tech",
+        "description": "HUD obsidian gelap dengan PiP pojok, waveform live, grid titik, dan modul kaca beraksen cyan-indigo.",
+        "default_mode": "hybrid",
+        "palette": {"bg": "#07080F", "surface": "#0F1322", "text": "#F5F7FF", "accent": "#38BDF8"},
+        "is_dark": True,
+    },
+    "paper_brutalist": {
+        "id": "paper_brutalist",
+        "name": "Paper Brutalist",
+        "description": "Poster cetak Swiss dengan border hitam 4px, shadow keras, font Anton raksasa & stiker kuning-vermilion.",
+        "default_mode": "hybrid",
+        "palette": {"bg": "#F2EDE0", "surface": "#FFFFFF", "text": "#111111", "accent": "#E8421B"},
+        "is_dark": False,
+    },
+    "clean_saas": {
+        "id": "clean_saas",
+        "name": "Clean SaaS",
+        "description": "Kartu bento putih ala Apple di atas latar blur cerah dengan caption kapsul putih & pil biru indigo.",
+        "default_mode": "hybrid",
+        "palette": {"bg": "#F8FAFC", "surface": "#FFFFFF", "text": "#0F172A", "accent": "#4F46E5"},
+        "is_dark": False,
+    },
+    "midnight_gold": {
+        "id": "midnight_gold",
+        "name": "Midnight Gold",
+        "description": "Film dokumenter layar lebar dengan letterbox sinematik, latar pembicara redup & serif emas hangat.",
+        "default_mode": "hybrid",
+        "palette": {"bg": "#07080B", "surface": "#10131C", "text": "#F6F1E7", "accent": "#E0B15A"},
+        "is_dark": True,
+    },
+}
+
+
+def list_motion_presets() -> list[dict]:
+    return [copy.deepcopy(p) for p in MOTION_PRESETS.values()]
+
+
+def get_motion_preset(theme_id: str) -> Optional[dict]:
+    p = MOTION_PRESETS.get(theme_id)
+    return copy.deepcopy(p) if p else None
+

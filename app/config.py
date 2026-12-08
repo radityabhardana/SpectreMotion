@@ -167,6 +167,14 @@ TEMPLATE_PATH = _path("TEMPLATE_PATH", "templates/default_hook.json")
 WORKER_POLL_INTERVAL_S = _float("WORKER_POLL_INTERVAL_S", 3)
 WORKER_ONCE = _bool("WORKER_ONCE", False)
 
+# ---- Remotion (Claude Motion renderer sidecar) ----
+REMOTION_DIR = _path("REMOTION_DIR", "remotion")
+REMOTION_FPS = _int("REMOTION_FPS", 30)
+REMOTION_CONCURRENCY = _int("REMOTION_CONCURRENCY", 2)
+REMOTION_TIMEOUT_S = _int("REMOTION_TIMEOUT_S", 600)
+MOTION_LLM_MODEL = os.getenv("MOTION_LLM_MODEL", "").strip()
+MOTION_AUTO_DIRECT = _bool("MOTION_AUTO_DIRECT", True)
+
 SUPPORTED_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 
 

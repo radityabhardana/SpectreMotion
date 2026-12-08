@@ -133,8 +133,12 @@ def render_clip_job(job: "storage.Job") -> None:
 
             effective_hook = clip.hook
             # Apply 2short.ai custom style overrides if provided in job settings or payload
-            style_overrides = (settings.get("style_overrides") or
-                               payload.get("style_overrides") or {})
+            style_overrides = dict(
+                settings.get("style_overrides")
+                or payload.get("style_overrides")
+                or clip.style_overrides
+                or {}
+            )
             if style_overrides:
                 # A preset in the render payload wins over the session preset:
                 # re-merge with the same helper (idempotent) before the granular
@@ -203,16 +207,91 @@ def render_clip_job(job: "storage.Job") -> None:
 
             emit("render", 0.6, "Render klip...")
             out_path = config.OUTPUT_DIR / f"{parent.id}_clip{clip.idx + 1}.mp4"
-            renderer.render_clip(
-                source, transcript.segments,
-                start=clip.start_s - offset, end=clip.end_s - offset,
-                out_path=out_path, work_dir=work_dir,
-                hook_text=effective_hook, info=info, template=template,
-                audio=style_overrides.get("audio") if style_overrides else None,
-                subtitle_mode=(template or {}).get("subtitle", {}).get("mode", "karaoke"),
-                token=token,
-                clip_segments=clip_segments,
-            )
+            render_engine = str(
+                (style_overrides or {}).get("render_engine")
+                or (parent.settings or {}).get("render_engine")
+                or settings.get("render_engine")
+                or "ffmpeg"
+            ).lower()
+            motion_cfg = dict((style_overrides or {}).get("motion") or {})
+            if not motion_cfg and (parent.settings or {}).get("motion"):
+                motion_cfg = dict((parent.settings or {}).get("motion") or {})
+            if render_engine == "remotion":
+                from app.media import motion_director, remotion_renderer
+
+                auto_direct = bool(motion_cfg.get("auto_direct", config.MOTION_AUTO_DIRECT))
+                if auto_direct and not motion_cfg.get("scenes"):
+                    emit("render", 0.45, "AI Motion Director menyusun adegan...")
+                    if clip_segments:
+                        dir_ranges = renderer.clamp_segment_ranges(clip_segments, info.duration)
+                        dir_segs = (
+                            renderer.rebase_segments(transcript.segments, dir_ranges)
+                            if (dir_ranges and transcript.segments)
+                            else transcript.segments
+                        )
+                        dir_start = 0.0
+                        dir_end = (
+                            sum(r["end_s"] - r["start_s"] for r in dir_ranges)
+                            if dir_ranges
+                            else max(0.5, float(clip.end_s - offset) - float(clip.start_s - offset))
+                        )
+                    else:
+                        dir_segs = transcript.segments
+                        dir_start = float(clip.start_s) - offset
+                        dir_end = float(clip.end_s) - offset
+
+                    words_ovr = (template or {}).get("subtitle", {}).get("words_override")
+                    clip_words = remotion_renderer.extract_clip_words(
+                        dir_segs,
+                        dir_start,
+                        dir_end,
+                        words_override=words_ovr,
+                    )
+                    plan = motion_director.generate_motion_plan(
+                        clip_words,
+                        max(0.5, dir_end - dir_start),
+                        hook_text=effective_hook,
+                        topic=clip.topic or "",
+                        mode=str(motion_cfg.get("mode") or "hybrid"),
+                        llm=registry.get_llm(),
+                        token=token,
+                    )
+                    motion_cfg["scenes"] = plan.scenes
+                    motion_cfg["plan_source"] = plan.source
+                    if style_overrides:
+                        motion_ovr = dict(style_overrides.get("motion") or {})
+                        motion_ovr["scenes"] = plan.scenes
+                        motion_ovr["plan_source"] = plan.source
+                        style_overrides["motion"] = motion_ovr
+
+                emit("render", 0.6, "Render Claude Motion (Remotion)...")
+                remotion_renderer.render_clip_remotion(
+                    source,
+                    transcript.segments,
+                    start=clip.start_s - offset,
+                    end=clip.end_s - offset,
+                    out_path=out_path,
+                    work_dir=work_dir,
+                    hook_text=effective_hook,
+                    topic=clip.topic,
+                    template=template,
+                    motion=motion_cfg,
+                    info=info,
+                    audio=style_overrides.get("audio") if style_overrides else None,
+                    token=token,
+                    clip_segments=clip_segments,
+                )
+            else:
+                renderer.render_clip(
+                    source, transcript.segments,
+                    start=clip.start_s - offset, end=clip.end_s - offset,
+                    out_path=out_path, work_dir=work_dir,
+                    hook_text=effective_hook, info=info, template=template,
+                    audio=style_overrides.get("audio") if style_overrides else None,
+                    subtitle_mode=(template or {}).get("subtitle", {}).get("mode", "karaoke"),
+                    token=token,
+                    clip_segments=clip_segments,
+                )
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
 

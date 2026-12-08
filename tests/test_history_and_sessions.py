@@ -333,4 +333,27 @@ def test_failed_sessions_not_auto_purged_but_excluded_from_history():
     assert storage.get_job(job_canceled.id) is None
 
 
+def test_youtube_thumbnail_poster_fallback_in_sessions_and_api():
+    storage.init_db()
+    assert storage.youtube_thumbnail_from_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+    assert storage.youtube_thumbnail_from_url("https://youtu.be/6m-ZZBCiiEE?t=42") == "https://i.ytimg.com/vi/6m-ZZBCiiEE/hqdefault.jpg"
+    assert storage.youtube_thumbnail_from_url("https://www.youtube.com/shorts/AbCdEfGh123") == "https://i.ytimg.com/vi/AbCdEfGh123/hqdefault.jpg"
+    assert storage.youtube_thumbnail_from_url("https://example.com/video.mp4") is None
+
+    job = storage.create_job(
+        source_type="url",
+        source_name="5 Kesalahan Uang",
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    )
+    sessions = storage.list_sessions_with_stats()
+    row = next(s for s in sessions if s["id"] == job.id)
+    assert row["poster_url"] == "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+
+    resp_jobs = client.get("/api/jobs")
+    assert resp_jobs.status_code == 200
+    api_row = next(j for j in resp_jobs.json() if j["id"] == job.id)
+    assert api_row["poster_url"] == "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+
+
+
 
